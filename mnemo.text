@@ -1,0 +1,1743 @@
+# Mnemo — Complete Technical Project Explanation
+
+## 1. Introduction and problem statement
+
+Good morning. I would like to explain a project called **Mnemo**, which is a local-first semantic search engine for a user's personal filesystem.
+
+The basic problem that this project tries to solve is that, over time, we accumulate hundreds or thousands of files on our computers. These files might be PDFs, Word documents, source-code files, screenshots, scanned documents, lecture notes, or images.
+
+The problem is that we often remember the **content** of a document, but we do not remember its filename or its exact location.
+
+For example, suppose I remember reading something about database isolation levels, but the actual file is named `download (112).pdf`. Searching by filename will not help because the filename contains no meaningful information.
+
+Traditional full-text search also has limitations. It primarily searches for matching words. Suppose I search for:
+
+"How do I prevent my machine-learning model from memorising the training data?"
+
+The document I am looking for might not contain the words "prevent" or "memorising" at all. It might instead discuss dropout, weight decay, regularisation, and early stopping.
+
+A traditional keyword-based search may fail because the query and document use different vocabulary, even though they express the same concept.
+
+There is another problem: a large portion of personal files are screenshots or scanned PDFs. These documents may contain important text, but that text exists only as pixels. A normal text search engine cannot directly search those pixels.
+
+So the central idea behind Mnemo is:
+
+**Instead of searching for what a file is called, search for what the file actually contains and what it means.**
+
+To accomplish that, the project combines several technologies:
+
+- OCR for extracting text from images and scanned documents.
+- Text extraction and structure-aware chunking for preparing documents.
+- Transformer-based embeddings for representing semantic meaning.
+- Vector search using HNSW for finding semantically similar passages.
+- BM25-based keyword search using SQLite FTS5 for exact-term retrieval.
+- Reciprocal Rank Fusion for combining the two retrieval systems.
+- Incremental indexing for avoiding unnecessary processing.
+- A filesystem watcher and bounded job queue for continuously indexing new files.
+- A local API, command-line interface, and web interface for interacting with the system.
+
+The entire system is designed to work locally. The document contents do not need to be sent to a cloud service, and there are no API keys required. The embedding models are downloaded once and then used locally.
+
+## 2. Overall system architecture
+
+Before explaining the individual technologies, I will explain the complete architecture.
+
+Mnemo has two major parts.
+
+The first part is the **indexing pipeline**. Its responsibility is to discover files, extract their content, process that content, generate embeddings, and store the resulting information.
+
+The second part is the **retrieval pipeline**. Its responsibility is to accept a user query, search the indexed information using both semantic and lexical methods, combine the results, and return the most relevant files and passages.
+
+The architecture also contains a background filesystem-watching mechanism.
+
+The overall flow looks like this:
+
+1. A file is created, modified, moved, or deleted.
+2. The filesystem watcher detects the event.
+3. The event is sent to a Python worker queue.
+4. The indexer checks whether the file actually needs to be processed.
+5. The extraction layer extracts text from the file.
+6. OCR is used when the content is available only as an image.
+7. Extracted text is cleaned and processed.
+8. The document is divided into smaller chunks.
+9. An embedding model converts each chunk into a numerical vector.
+10. The text and metadata are stored in SQLite.
+11. The vectors are stored in an HNSW vector index.
+12. When a user searches, the query is processed and sent to both retrieval systems.
+13. Their rankings are combined using Reciprocal Rank Fusion.
+14. The best matching files and passages are returned through the CLI or web UI.
+
+One important architectural decision is that the project separates the **catalog and keyword index** from the **vector index**.
+
+The catalog uses SQLite and FTS5. The vector index uses hnswlib.
+
+The Python indexing module coordinates the two stores and handles their consistency.
+
+The core Python implementation is approximately 6,700 lines, and the filesystem watcher is implemented separately in Rust. The project guide also reports 207 collected tests and a reproducible benchmark suite.
+
+## 3. Technology stack and why each technology is used
+
+Let me briefly explain the technology stack before going into the implementation.
+
+### Python
+
+The main processing engine is written in Python.
+
+Python is used for document extraction, OCR integration, chunking, embedding generation, database operations, searching, the API, and the command-line interface.
+
+The important reason for using Python is its machine-learning and document-processing ecosystem. The project depends on libraries for PDF processing, OCR, tokenisation, numerical operations, and transformer inference.
+
+### Rust
+
+Rust is used for the background filesystem watcher.
+
+The watcher is a long-running process. It needs to monitor directories continuously while consuming very little memory and CPU when nothing is happening.
+
+The Rust `notify` crate provides a common interface over different operating-system filesystem notification mechanisms, including Windows `ReadDirectoryChangesW`, Linux inotify, and macOS FSEvents.
+
+The Rust component is deliberately small. It does not extract or process file contents. It only reports filesystem events to Python.
+
+### SQLite and FTS5
+
+SQLite is used as the persistent catalog.
+
+It stores file metadata, extracted document chunks, chunk identities, indexing status, and other information.
+
+SQLite's FTS5 extension provides the full-text search functionality, including BM25 ranking.
+
+### hnswlib
+
+hnswlib is used for approximate nearest-neighbour search over embeddings.
+
+It stores the vectors and builds an HNSW graph so that semantic search can be performed efficiently.
+
+### BAAI/bge-small-en-v1.5
+
+This is the embedding model used to convert text into vector representations.
+
+It produces **384-dimensional embeddings**.
+
+The model has approximately 33 million parameters. The project chooses this smaller model partly because the vectors need to fit in the RAM available on a typical laptop.
+
+### ONNX Runtime
+
+ONNX Runtime is used for local model inference.
+
+It is used for both embedding inference and OCR inference.
+
+The project uses CPU inference. It does not require a GPU or CUDA installation.
+
+### Hugging Face Tokenizers
+
+The Hugging Face `tokenizers` library is used for tokenisation.
+
+It is particularly important because the chunker needs accurate token counts. The embedding model has a maximum sequence length, so estimating token counts using characters or words could result in silent truncation.
+
+### Other libraries
+
+PyMuPDF is used for PDF text extraction and page rasterisation.
+
+RapidOCR, using PP-OCRv4 through ONNX Runtime, is used for OCR.
+
+Pillow is used to load and resize images before OCR.
+
+Tree-sitter is used for parsing source code and splitting it by definitions.
+
+`python-docx` is used for Word documents.
+
+FastAPI and Uvicorn provide the local web API.
+
+Typer and Rich provide the command-line interface.
+
+NumPy handles numerical arrays and embedding data.
+
+Pytest is used for automated testing.
+
+That is the overall stack. Now I will explain how the system actually works when a file enters the application.
+
+## 4. Filesystem monitoring: how the system detects changes
+
+The first component is the filesystem watcher.
+
+Suppose I download a PDF into my Downloads directory. I do not want to manually run an indexing command every time I add a file.
+
+So Mnemo has a background watcher that continuously monitors configured directories.
+
+The Rust component uses the `notify` crate to receive operating-system filesystem notifications.
+
+These notifications can indicate that a file has been created, modified, moved, or deleted.
+
+However, raw filesystem notifications are noisy.
+
+For example, when an editor saves a file, it may generate several notifications. A synchronization application might generate dozens of events for a single logical file update.
+
+Processing every event independently would waste resources.
+
+Therefore, the watcher implements **debouncing and event filtering**.
+
+Debouncing means that multiple notifications occurring close together are treated as one logical event.
+
+The watcher also ignores directories that are unlikely to contain useful user documents, such as `.git`, `node_modules`, virtual environments, build directories, and its own internal `.mnemo` directory.
+
+It also filters temporary file suffixes because a file that is currently being written should not be indexed prematurely.
+
+The Rust watcher emits events as **NDJSON**, which stands for Newline Delimited JSON.
+
+Each line represents one event.
+
+For example, an upsert event contains the file path, modification time in nanoseconds, and file size.
+
+The event payload contains only a path and a few metadata values. It does not contain the actual file contents. The project documentation estimates that this is roughly 100 bytes per file event.
+
+There are four important event types:
+
+- `upsert` for a new or modified file.
+- `delete` for a removed file.
+- `move` for a file that changes location.
+- `overflow` to report that the watcher dropped some events.
+
+The overflow event is important because the system does not silently hide event loss. It reports how many events were dropped so that the Python side can reconcile the filesystem later.
+
+### Why Rust instead of Python?
+
+There are two reasons.
+
+First, the watcher is expected to run continuously. Its idle memory footprint is approximately 3 MB according to the project documentation.
+
+Second, Rust's `notify` crate provides a common interface to operating-system notification mechanisms, so the Python process does not need to continuously poll directories.
+
+The project keeps the main engine in Python because the document-processing, ML, and OCR ecosystem is much stronger there. The watcher is a small, well-defined component that benefits from Rust.
+
+### Why NDJSON instead of sockets?
+
+The communication mechanism is deliberately simple.
+
+The Rust process writes NDJSON to standard output, and the Python process reads it.
+
+This makes the daemon easy to test from a shell, easy to supervise, and avoids creating a network listening endpoint for a communication channel that only needs to transfer small event messages.
+
+There is also a Python `watchdog` fallback, so the Rust binary is optional.
+
+## 5. Job queue, debouncing, and backpressure
+
+After Python receives a filesystem event, it does not immediately process the file.
+
+It passes the event to a **bounded queue**.
+
+This is important because consider a scenario where 400 files are dropped into the Downloads folder simultaneously.
+
+A naive implementation might create 400 independent processing jobs. Several of those jobs might try to open large PDFs, perform OCR, and generate embeddings at the same time.
+
+This could consume all available memory and CPU resources.
+
+Mnemo addresses this through four mechanisms.
+
+### First: bounded queue
+
+The queue has a maximum capacity of 2,048 jobs.
+
+It refuses new work when it reaches capacity rather than growing indefinitely.
+
+This is a form of **backpressure**.
+
+The system deliberately chooses not to buffer unlimited work in memory.
+
+### Second: job coalescing
+
+Jobs are coalesced by file path.
+
+For example, if ten notifications arrive for the same file, only one pending job for that path needs to be processed.
+
+### Third: settle delay
+
+The queue uses a settle delay of approximately 1.5 seconds.
+
+A worker waits until the file's size and modification time remain stable before processing it.
+
+This avoids reading a file while an editor or download manager is still writing to it.
+
+### Fourth: low-power mode
+
+The system uses three workers normally, but reduces the worker pool to one when the laptop is running on battery.
+
+The idea is that indexing should not make the computer unusable or drain its battery unnecessarily.
+
+### Why refuse work instead of blocking?
+
+This is an important design decision.
+
+If the queue is full, there are three possible approaches.
+
+One approach is to keep growing the queue, which can consume unbounded memory.
+
+Another approach is to block the watcher. But blocking the watcher can cause the operating system's event buffer to fill up, leading to notifications that might be lost permanently.
+
+The third approach is to refuse new queue entries.
+
+Mnemo uses the third approach because a periodic filesystem reconciliation scan can rediscover files whose events were refused.
+
+So the system trades some indexing latency for bounded memory usage, while retaining a recovery mechanism.
+
+The principle is:
+
+**Drop and re-derive, rather than buffer without bound.**
+
+## 6. Incremental indexing: the three gates
+
+Once a worker picks up a file, the indexing engine checks whether the file actually requires processing.
+
+This is one of the most important optimisations in the project.
+
+Re-extracting and re-embedding a large document every time it is encountered during a rescan would be extremely expensive.
+
+For example, re-embedding a 300-page PDF can take approximately one minute of CPU time, whereas embedding one changed chunk can take approximately 20 milliseconds.
+
+To avoid unnecessary work, the system uses three incremental gates.
+
+### Gate 1: Modification time and file size
+
+The first gate compares:
+
+`(mtime_ns, size)`
+
+Here, `mtime_ns` is the file modification time in nanoseconds, and `size` is the file size.
+
+These values are stored in the SQLite catalog.
+
+If both values are unchanged, the system assumes the file has not changed and skips it.
+
+The most important optimisation is that **the file is not even opened**.
+
+This gate is extremely cheap because it only needs a filesystem metadata operation.
+
+### Gate 2: Content hashing
+
+There is a problem with relying only on modification time and file size.
+
+Some editors and synchronisation tools update the modification time even when the actual file contents remain unchanged.
+
+To handle this, the system calculates a content hash using **BLAKE2b**.
+
+The file is read in streaming blocks of 1 MB rather than loading the entire file into RAM.
+
+This gives constant memory usage with respect to file size.
+
+If the content hash matches the previously stored hash, the system knows that the bytes have not changed.
+
+It updates the stored modification time and skips extraction, chunking, and embedding.
+
+Updating the modification time is important because otherwise the next scan would repeatedly fail Gate 1 and calculate the content hash again.
+
+### Gate 3: Chunk-level content comparison
+
+The third gate is the most important one.
+
+Suppose a 300-page PDF contains hundreds of chunks, and I edit only one paragraph on page 2.
+
+A position-based implementation would be problematic.
+
+If one paragraph is inserted on page 2, the ordinal position of many later chunks may shift. If chunk identity depends on its position, the system might incorrectly treat all those later chunks as new.
+
+Mnemo avoids this by identifying chunks through **content identity rather than position**.
+
+The chunk identity is based on:
+
+`(chunk_hash, occurrence)`
+
+The chunk hash is calculated from whitespace-normalised, lowercased text using BLAKE2b.
+
+Whitespace normalisation is important because a PDF can be re-saved and its spacing or line wrapping can change without changing the meaningful content.
+
+The `occurrence` field handles repeated identical text.
+
+For example, the same licence footer might appear on every page. Hash alone would treat those identical chunks as duplicates. The occurrence counter allows them to remain distinct within the same file.
+
+When the new chunks are compared against the existing chunks, the indexer identifies:
+
+- Added chunks.
+- Unchanged chunks.
+- Removed chunks.
+- Existing chunks whose order has changed.
+
+Only newly added or changed content requires new embeddings. Existing chunks can retain their embeddings even when their ordinal positions shift.
+
+The database reconciliation is performed in a SQLite transaction.
+
+The result is that a one-line edit can require re-embedding only one chunk rather than the entire document.
+
+This is the central idea behind incremental indexing.
+
+## 7. File extraction and document normalisation
+
+After the file passes the incremental checks, the extraction layer processes it.
+
+The goal is to convert different file formats into a common internal representation.
+
+The project uses a common structure called an `ExtractedDoc`, containing blocks of text with metadata such as:
+
+- Content type or block kind.
+- Page number.
+- Heading.
+- Confidence information where applicable.
+
+The extraction router primarily uses the file extension but also checks the file's magic bytes.
+
+Magic bytes are the identifying bytes stored in a file format's content.
+
+This is important because file extensions can be incorrect. A file named `.txt` might actually contain a PDF.
+
+If the system trusted the extension blindly, it could silently route the file to the wrong extractor.
+
+The magic-byte check helps prevent this.
+
+The extraction layer supports PDFs, images, DOCX files, Markdown, plain text, and source code.
+
+### PDF extraction
+
+For PDFs, the project uses PyMuPDF.
+
+A PDF may contain actual selectable text, or it may contain scanned pages that are essentially images.
+
+The system first tries to extract the embedded text layer.
+
+It makes this decision **page by page rather than document by document**.
+
+The configured minimum text-layer threshold is approximately 96 characters.
+
+If a page has sufficient usable text, the system uses that text directly.
+
+If a page has essentially no usable text, it rasterises that page and sends it to OCR.
+
+This matters because a lecture PDF may contain 40 normal text pages and only three scanned pages.
+
+A document-level decision would either OCR all 43 pages unnecessarily or fail to process the three scanned pages.
+
+The per-page decision avoids both problems.
+
+The project guide notes that OCR can be approximately 100 times slower than direct text extraction, so avoiding unnecessary OCR is a major performance optimisation.
+
+The system also processes PDF pages one at a time and releases the rasterised page image after OCR. This prevents a very large PDF from requiring the entire document's rasterised contents to remain in memory.
+
+### Image extraction
+
+For images, Pillow is used to load and resize the image before OCR.
+
+The project specifies a maximum image edge of approximately 2,400 pixels.
+
+Resizing helps limit the memory and computational cost of OCR.
+
+### DOCX, Markdown, and plain text
+
+For DOCX files, the project uses `python-docx` to extract text and heading structure.
+
+Markdown and plain-text files can be processed directly.
+
+### Source code extraction
+
+For source code, the project uses **Tree-sitter**.
+
+Instead of treating code as ordinary prose, Tree-sitter parses source code according to its syntax.
+
+The system can split code based on definitions, so a function is more likely to remain a coherent retrieval unit.
+
+This is better than splitting source code purely by sentence boundaries, because source code does not have normal grammatical sentences.
+
+## 8. OCR: extracting text from images and scanned PDFs
+
+Now I will explain one of the most important parts of the project: Optical Character Recognition.
+
+**OCR stands for Optical Character Recognition.**
+
+It is the process of converting text that appears in an image into machine-readable text.
+
+For example, suppose a screenshot contains a terminal output, a programming question, or an error identifier.
+
+A normal text extractor cannot search that image because the content is represented by pixels rather than characters.
+
+OCR makes the content searchable.
+
+The project uses **RapidOCR with the PP-OCRv4 model through ONNX Runtime**.
+
+The OCR pipeline processes the image and produces recognised text.
+
+An important limitation, however, is that OCR may recognise individual characters correctly while failing to recognise spaces between words.
+
+For example, it might return:
+
+`thetinydifferenceiscarriedintoevery`
+
+The characters are mostly correct, but the word boundaries are missing.
+
+This is a serious problem for keyword search because BM25 relies on matching terms or tokens.
+
+If the original sentence contains `difference`, but OCR has produced a long continuous string, the keyword search engine may not be able to match `difference` as a separate term.
+
+The project therefore includes a separate OCR text-repair mechanism.
+
+## 9. OCR text repair: corpus-learned lexicon and Viterbi segmentation
+
+This is another interesting technical component.
+
+The project builds a **lexicon**, which is essentially a vocabulary of words and their observed frequencies.
+
+The lexicon is not based only on a fixed English dictionary.
+
+It learns vocabulary from trusted text extracted from documents.
+
+For example, a computer-science student's collection might contain words such as:
+
+- Backpropagation.
+- Eigenvector.
+- Regularisation.
+- Quantisation.
+- Convolution.
+
+A legal professional's document collection would naturally contain a different vocabulary.
+
+The lexicon is also seeded using the embedding model's WordPiece vocabulary, so that it has a useful starting vocabulary before enough documents have been indexed.
+
+### Viterbi segmentation
+
+The project uses a dynamic-programming approach based on Viterbi-style segmentation.
+
+Suppose OCR produces a continuous character sequence without spaces.
+
+The system tries to identify plausible word boundaries using the learned lexicon.
+
+It evaluates possible segments and calculates a cost for each segmentation.
+
+Known words have costs influenced by their frequency in the learned vocabulary.
+
+Unknown words receive a penalty based on their length.
+
+There is also a word-insertion penalty, which discourages unnecessarily splitting a valid long word into many short words.
+
+The algorithm maintains a value such as `best[i]`, representing the minimum-cost segmentation of the first `i` characters.
+
+It explores candidate pieces and stores the best preceding boundary.
+
+The complexity is approximately:
+
+`O(n × MAX_PIECE)`
+
+With a fixed maximum candidate-piece length of 24, this is effectively linear in the length of the character sequence.
+
+### Why constrain the dynamic-programming search rather than filter the result afterwards?
+
+Suppose the valid word is `denominators`.
+
+A careless segmentation might produce:
+
+`deno mina tors`
+
+If the system performs unrestricted segmentation first and then rejects the entire output, it might discard all the correctly recovered words from the same OCR line.
+
+Instead, the project restricts which candidate pieces are allowed during the dynamic-programming search itself.
+
+This prevents implausible short pieces from being selected in the first place.
+
+The repair process is deliberately conservative.
+
+If too many characters remain in unknown pieces, the system simply keeps the original OCR text.
+
+The project uses a maximum unknown-character ratio of 35%.
+
+In other words, the repair algorithm can decline to make a change, but it should not make the text worse.
+
+### A separate rule for identifiers
+
+The Viterbi word segmenter handles primarily alphabetic character runs.
+
+But consider this OCR result:
+
+`ReferencePERF-CNT-6612`
+
+This is not a normal alphabetic word sequence because it contains an identifier.
+
+The project therefore uses a separate structural case-fusion rule.
+
+It identifies a pattern involving two or more capital letters followed by a digit or separator and can insert a boundary before the identifier.
+
+This recovers:
+
+`Reference PERF-CNT-6612`
+
+The rule is deliberately designed not to damage normal camelCase identifiers such as `parseHTTPResponse` or `getUserName`.
+
+That distinction is important because screenshots of source code and technical documents are among the main use cases.
+
+## 10. Chunking: converting documents into searchable passages
+
+After extraction and OCR correction, the document text is divided into smaller units called **chunks**.
+
+This is necessary because the system does not embed an entire 300-page PDF as one large vector.
+
+Instead, it creates smaller, meaningful passages and generates one embedding per chunk.
+
+The chunk is the fundamental unit of retrieval.
+
+The quality of chunking directly influences what the search engine can find.
+
+The project uses approximately 448 tokens as the target chunk size.
+
+The maximum chunk size is configured at 510 tokens, leaving room for special tokens within the embedding model's 512-token maximum sequence length.
+
+The project uses the same Hugging Face tokenizer as the embedding model to calculate token counts accurately.
+
+It does not simply assume that four characters equal one token, because tokenisation depends on the actual text and vocabulary.
+
+If the system underestimates token counts, the model could silently truncate the end of a chunk.
+
+That would mean some document content gets stored but is never represented in its embedding.
+
+### Heading boundaries and page boundaries
+
+The project makes an important distinction:
+
+**Headings are hard boundaries, while page boundaries are soft boundaries.**
+
+A chunk should not cross two different headings.
+
+Consider a technical definition where the term is under one heading and its explanation is under another. Splitting at the heading preserves the document's logical structure.
+
+However, page breaks are different.
+
+Normal prose often continues from one page to the next.
+
+Therefore, a page break only ends a chunk when the current chunk is already sufficiently large, approximately half the target budget.
+
+Otherwise, a short fragment such as a figure caption at the top of a new page could become an isolated chunk.
+
+### Sentence-level overlap
+
+The chunker also uses overlap between neighbouring chunks.
+
+The overlap is approximately 15%, but it is applied at sentence boundaries rather than arbitrary character boundaries.
+
+Character-based overlap can cut a word or sentence in the middle.
+
+Sentence-level overlap preserves readable context and gives the model a little continuity between adjacent chunks.
+
+### Separate text and embedding text
+
+Another important design decision is that every chunk has two representations.
+
+The first is `text`, which is the original passage displayed to the user.
+
+The second is `embed_text`, which is the text passed into the embedding model.
+
+The embedding text contains the passage together with its heading breadcrumb.
+
+For example, imagine a sentence saying:
+
+"It is the only one of the three that can be changed after the index is built."
+
+By itself, this sentence does not provide much context.
+
+But suppose the embedding input is:
+
+"Navigable Small World Graphs > Search Breadth Parameter > It is the only one of the three that can be changed after the index is built."
+
+Now the embedding has enough context to associate the sentence with a query about the parameter that controls search speed and accuracy.
+
+The breadcrumb improves semantic retrieval, but the original passage is still displayed to the user without the extra heading text.
+
+### Code chunking
+
+The chunker also treats code differently from prose.
+
+Code is split using line- or definition-aware logic rather than sentence splitting.
+
+This is necessary because a function body does not contain ordinary natural-language sentences.
+
+## 11. Embeddings: converting text into numerical vectors
+
+Now that the documents are extracted and divided into chunks, the next step is to generate embeddings.
+
+An **embedding** is a numerical representation of text.
+
+The purpose is to map semantically similar passages to nearby points in a vector space.
+
+For example, consider these two sentences:
+
+1. "How can I prevent overfitting in a neural network?"
+2. "Dropout and weight decay can improve generalisation."
+
+They use different words, but their meanings are related.
+
+A good embedding model should represent these sentences using vectors that are relatively close to each other.
+
+The project uses:
+
+`BAAI/bge-small-en-v1.5`
+
+This model generates a 384-dimensional vector for each passage.
+
+Conceptually, one chunk becomes:
+
+`[0.12, -0.08, 0.31, ..., 0.04]`
+
+The actual vector contains 384 floating-point values.
+
+The system uses ONNX Runtime for CPU inference instead of depending on a GPU or a full PyTorch runtime.
+
+### Why bge-small instead of a larger model?
+
+This is mainly a memory and performance decision.
+
+The project stores document embeddings in RAM for fast similarity search.
+
+A million 384-dimensional float32 vectors require approximately 1.5 GB for the raw vector data.
+
+At 768 dimensions, the same number of vectors would require approximately 2.9 GB.
+
+The target environment is an ordinary laptop with limited memory, so the smaller model is more practical.
+
+The model is not selected purely because it is the most powerful model available. It is selected because of the trade-off between retrieval quality, memory usage, and inference latency.
+
+### CLS pooling versus mean pooling
+
+The project uses **CLS pooling**.
+
+A transformer model produces representations for its input tokens. Pooling is the method used to obtain one vector representing the complete input sequence.
+
+Mean pooling averages the token representations.
+
+CLS pooling uses the representation associated with the `[CLS]` token.
+
+The important implementation detail is that this BGE model is trained using the `[CLS]` position as the sentence representation.
+
+Using mean pooling instead may still produce a correctly shaped and normalised 384-dimensional vector, but retrieval quality becomes measurably worse.
+
+Nothing necessarily crashes. The error is silent: the search results simply become less relevant.
+
+### Query prefix
+
+The project also uses an instruction prefix for queries:
+
+"Represent this sentence for searching relevant passages:"
+
+The query prefix is used when embedding user queries.
+
+It is not applied to document passages.
+
+This is because the model is trained asymmetrically for query and passage retrieval. Applying the same prefix to both sides cancels the measured benefit.
+
+### Length-sorted batching
+
+The system also optimises embedding generation using **length-sorted batching**.
+
+Suppose one batch contains a 12-token passage and a 500-token passage.
+
+Transformer inference processes batches with padding. The shorter passage may therefore incur unnecessary computation because it is padded to match the longest passage.
+
+The project sorts inputs by approximate length before creating batches.
+
+This reduces padding and reportedly cuts indexing time by about one-third.
+
+The original order is restored before attaching vectors to chunk IDs. Otherwise, vectors could accidentally be assigned to the wrong chunks.
+
+### Lazy loading and thread safety
+
+The embedding model is loaded lazily.
+
+That means commands such as `mnemo stats`, which do not need embeddings, do not pay the model-loading cost.
+
+The project documentation states that ONNX Runtime's inference session and the Rust-backed tokenizer are thread-safe, so the embedding hot path does not need a separate global lock.
+
+## 12. Storage: SQLite, FTS5, and HNSW
+
+After generating the embeddings, the system needs to store both the original information and the vectors.
+
+It uses two storage components.
+
+### SQLite catalog
+
+SQLite stores:
+
+- File paths.
+- Modification times.
+- File sizes.
+- Content hashes.
+- Document types.
+- Indexing status.
+- Chunk text.
+- Chunk embedding text.
+- Page numbers.
+- Headings.
+- Token counts.
+- Chunk hashes.
+- Embedding status.
+
+The `files` table represents documents, while the `chunks` table represents individual searchable passages.
+
+Each chunk has a unique database ID.
+
+An important detail is that the chunk IDs use `AUTOINCREMENT`.
+
+These IDs are also used as labels in the HNSW vector index.
+
+If SQLite reused the ID of a deleted chunk, an old vector could accidentally be interpreted as belonging to a completely different chunk.
+
+So the project prevents ID reuse to maintain identity consistency across the two storage systems.
+
+### SQLite FTS5 and BM25
+
+SQLite provides another extension called FTS5, which is used for full-text search.
+
+FTS5 supports **BM25 ranking**.
+
+BM25 stands for Best Matching 25. It is a ranking function used in information retrieval to estimate how relevant a document is to a text query.
+
+It uses factors such as:
+
+- How frequently a query term appears in a document.
+- How rare that term is across the collection.
+- The length of the document.
+- The relationship between document length and average document length.
+
+A term that appears frequently in one document but rarely across the entire collection can be a strong indicator of relevance.
+
+BM25 is very useful for exact technical terms, error codes, identifiers, function names, and specific keywords.
+
+For example, if a user searches for `PERF-CNT-6612`, BM25 can locate a chunk containing that exact identifier.
+
+The project uses FTS5 with the `unicode61` tokenizer and diacritic removal.
+
+It also uses an external-content configuration, so the text is stored in the main chunks table rather than duplicated unnecessarily in the FTS table.
+
+### Why SQLite FTS5 instead of a separate keyword-search engine?
+
+The project considered a separate search engine such as Tantivy.
+
+The main reason for choosing SQLite FTS5 is **transactional consistency**, not raw search speed.
+
+The chunk records and FTS index can be updated inside the same SQLite database transaction.
+
+Suppose they were stored in two completely separate systems.
+
+A process could commit the chunk information successfully and then crash before updating the separate keyword index.
+
+After restarting, the database and search index could disagree about which chunks exist.
+
+This might create search results that cannot be resolved to files or cause documents to become unsearchable.
+
+Keeping the chunk records and FTS5 in the same SQLite transaction avoids that additional consistency problem.
+
+The project uses SQLite's WAL mode, or Write-Ahead Logging, to support concurrent readers and a writer more effectively.
+
+### HNSW vector index
+
+The second storage component is the vector index.
+
+The project uses `hnswlib`.
+
+HNSW stands for **Hierarchical Navigable Small World**.
+
+It is an approximate nearest-neighbour search algorithm.
+
+The basic idea is to organise vectors as a multi-layer graph.
+
+The upper layers are relatively sparse and provide long-distance navigation.
+
+The lower layers are denser and allow more detailed local search.
+
+When a query vector arrives, the algorithm starts from an entry point in a sparse upper layer, greedily moves towards promising neighbours, descends through the hierarchy, and searches more broadly near the bottom layer.
+
+The goal is to find vectors close to the query vector without calculating the exact distance from the query to every vector in the entire collection.
+
+That is why it is called approximate nearest-neighbour search.
+
+The project uses cosine distance.
+
+With cosine distance, the similarity is related to the cosine of the angle between two vectors. For unit-normalised embeddings, a smaller cosine distance corresponds to higher cosine similarity.
+
+The project converts hnswlib's cosine distance using:
+
+`similarity = 1 - distance`
+
+### The three important HNSW parameters
+
+There are three important parameters.
+
+**M** controls the graph connectivity, or the number of connections maintained per node.
+
+A larger M can improve navigation and recall, but increases memory consumption and construction cost.
+
+**ef_construction** controls the search breadth used while constructing the graph.
+
+A higher value generally improves graph quality, but makes index construction slower.
+
+**ef_search** controls the search breadth when a query is executed.
+
+A higher value usually improves recall because more candidate nodes are explored, but increases query latency.
+
+In this project, the selected configuration is:
+
+- `M = 16`
+- `ef_construction = 400`
+- `ef_search = 64`
+
+The project chose hnswlib because it exposes these parameters directly. This makes it possible to benchmark the algorithm itself rather than relying on the internal defaults of a larger vector database.
+
+### Tombstones and compaction
+
+HNSW deletion is handled through tombstones.
+
+The reason is that removing nodes directly can damage the graph's connectivity.
+
+Instead, deleted vectors are marked as deleted.
+
+When the proportion of deleted entries reaches approximately 25%, the index is compacted by rebuilding the graph from the surviving vectors.
+
+The vector wrapper also grows the index capacity by approximately 1.5 times when necessary, rather than resizing it for every insertion.
+
+This gives amortised constant-time capacity management across insertions.
+
+### Reader-writer lock
+
+The vector layer uses a writer-preferring reader-writer lock.
+
+Many searches can execute as readers, but only one writer can modify the index at a time.
+
+Writer preference matters because continuous search traffic should not starve an indexing operation indefinitely.
+
+The project also prevents a process that has only searched from saving an old, unchanged vector-index snapshot over a newer index written by another process.
+
+The index is saved to a temporary file and then atomically replaced.
+
+Finally, the vector store records a model fingerprint containing information such as model identity, vector dimension, pooling method, normalisation, and prefix configuration.
+
+This prevents vectors generated using incompatible embedding configurations from being mixed silently.
+
+## 13. Hybrid retrieval: combining semantic search and keyword search
+
+Now I come to the central feature of the project: **hybrid retrieval**.
+
+Instead of depending on one search algorithm, Mnemo runs two retrieval methods.
+
+The first is vector search using embeddings and HNSW.
+
+The second is keyword search using BM25 through SQLite FTS5.
+
+Why do we need both?
+
+Because the two methods solve different problems.
+
+### Vector search handles semantic meaning
+
+Suppose the user searches:
+
+"How do I stop my model from memorising the training data?"
+
+The target document might discuss dropout, weight decay, and early stopping without using the exact query wording.
+
+A vector search engine can identify the semantic relationship between the query and the document.
+
+BM25 might give the document a very low score because the exact words do not overlap sufficiently.
+
+### BM25 handles exact identifiers
+
+Now consider a query such as:
+
+`EXP-DROPOUT-9182`
+
+This is an exact identifier.
+
+An embedding model may split the identifier into meaningless subword pieces and represent it poorly.
+
+Vector search may therefore return unrelated passages.
+
+BM25 is much better suited to this type of query because it can locate the exact token.
+
+### The two retrievers are complementary
+
+The benchmark reported in the project has 65 labelled queries.
+
+It found that:
+
+- Vector search alone rescued five queries that BM25 missed.
+- BM25 alone rescued six queries that vector search missed.
+- Seven queries were found by neither retriever.
+
+This demonstrates that neither retriever is a complete replacement for the other.
+
+The project therefore runs both and combines their rankings.
+
+## 14. Reciprocal Rank Fusion: how the two search results are combined
+
+The system uses an algorithm called **Reciprocal Rank Fusion**, commonly abbreviated as RRF.
+
+The key problem is that the raw scores from the two search systems are not directly comparable.
+
+For example:
+
+- Cosine similarity might be `0.71`.
+- BM25 might produce a score of `8.3`.
+
+These values are generated by different algorithms and have different scales.
+
+Simply adding them would give one retrieval system an arbitrary influence.
+
+Even independently normalising their values to the range zero to one is not ideal, because the spread of the scores can change depending on the query.
+
+RRF solves this by using the **rank positions** rather than the original scores.
+
+The formula is:
+
+`RRF(d) = Σ [ w(r) / (k + rank(r,d)) ]`
+
+Here:
+
+- `d` represents a document or chunk.
+- `r` represents a retriever.
+- `w(r)` is the weight assigned to that retriever.
+- `rank(r,d)` is the rank of the document in that retriever's result list.
+- `k` controls how quickly the contribution decreases with rank.
+
+A document appearing near the top of a result list receives a higher contribution.
+
+If it appears in both result lists, it can receive contributions from both.
+
+The system retrieves candidates from the vector and BM25 indexes, then combines their rankings using RRF.
+
+The project uses the best passage as the main basis for ranking a file and applies a bounded bonus when additional passages from that file also match.
+
+## 15. Adaptive Reciprocal Rank Fusion
+
+The project goes one step further.
+
+Instead of using the same RRF parameter for every query, it **adapts the fusion behaviour according to the query type**.
+
+This is one of the most important design ideas in Mnemo.
+
+The RRF parameter `k` controls how much the system trusts the top of each retriever's ranking.
+
+A larger value produces a flatter curve. The difference between rank 1 and rank 5 is relatively small.
+
+A smaller value produces a sharper curve. The highest-ranked result receives a much stronger contribution.
+
+The problem is that natural-language questions and exact identifiers should not necessarily be treated in the same way.
+
+### Natural-language queries
+
+For a normal question, the semantic retriever and keyword retriever may both provide useful but imperfect evidence.
+
+It is reasonable to favour agreement between the two systems.
+
+So the project uses the normal, flatter RRF configuration:
+
+`k = 60`
+
+### Identifier-like queries
+
+For a short query containing an identifier, the situation is different.
+
+Suppose the query is `PERF-CNT-6612`.
+
+If BM25 ranks a document first, that exact match may be highly informative.
+
+Vector search may contribute little useful information because the identifier has no meaningful semantic representation.
+
+Under the flat configuration, consider the following calculation.
+
+A document ranked first by BM25 alone receives:
+
+`1 / 61 = 0.0164`
+
+A different document ranked third by both retrievers receives:
+
+`1 / 63 + 1 / 63 = 0.0317`
+
+So the second document wins, even though the first document was an exact first-place BM25 result.
+
+That is a problem: **the fusion step can destroy information that one of the retrievers has already found.**
+
+The project addresses this by classifying short identifier-like queries.
+
+The query classifier looks for queries containing at most three tokens and at least one identifier-like or all-uppercase token.
+
+For those queries, the system uses:
+
+- A sharper RRF configuration with `k = 4`.
+- BM25 weight multiplied by 3.
+- Vector weight reduced to 0.35 times its normal value.
+
+With these settings, an exact BM25 result can outweigh weak semantic matches.
+
+The classifier is intentionally narrow because incorrectly classifying a natural-language sentence as an identifier could make its results worse.
+
+### What was the measured improvement?
+
+According to the project benchmark, adaptive fusion improved recall@1 from approximately 0.661 to 0.708.
+
+That is an improvement of about 4.7 percentage points from the adaptive fusion change.
+
+This is an important distinction: hybrid retrieval already improved the results, and adaptive fusion improved the hybrid retrieval system further.
+
+## 16. Preventing document-fragmentation bias
+
+There is another subtle issue in the retrieval system.
+
+Suppose a document has six chunks matching a query, while another document has only one matching chunk.
+
+A natural but incorrect approach would be to add the scores of all matching chunks.
+
+That sounds reasonable because six matches seem stronger than one.
+
+However, the number of chunks in a document depends partly on its format.
+
+A structured Markdown document may split into six chunks because it has multiple headings.
+
+The same content stored in a screenshot may produce only one OCR chunk because it has no heading structure.
+
+If the search engine simply sums all chunk contributions, the Markdown document may win merely because it was split into more chunks.
+
+That can cause the screenshot to lose even when its single matching passage is more relevant.
+
+The project identified this as a **document-fragmentation bias**.
+
+The solution is to rank primarily using the best matching passage and then apply a bounded multi-passage bonus.
+
+The bonus is approximately 12% per additional match and saturates after three additional matches.
+
+This produces a maximum bonus of approximately 36%.
+
+It rewards additional evidence without allowing document structure to dominate relevance.
+
+## 17. Search result post-processing
+
+After candidate retrieval and RRF fusion, the system performs several post-processing steps.
+
+It hydrates the chunk records from SQLite so that the results can be associated with their actual file paths, passage text, page numbers, and metadata.
+
+It groups passages by file.
+
+The best matching passage provides the main relevance signal, while additional matching passages can contribute the bounded bonus.
+
+The system then selects the final top-k results.
+
+An important optimisation is that **highlighting happens after the top-k cut**.
+
+Previously, highlighting was performed on a much larger set of candidate chunks, even though only a smaller number would eventually be displayed.
+
+The project moved highlighting after the cut so that only selected results receive the more expensive highlighting work.
+
+According to the project guide, this reduced highlighting's share of search latency from approximately 45% to less than 10%.
+
+The final results contain the filename, relevant passage, and highlighted matching terms.
+
+The CLI can also show an explanation of how a result ranked in each retrieval system.
+
+For example:
+
+`vec#15 bm25#1`
+
+This means the chunk appeared at rank 15 in vector retrieval and rank 1 in BM25 retrieval.
+
+That makes the benefit of hybrid retrieval visible rather than merely claiming that it works.
+
+## 18. Complete example: finding an identifier that exists only inside a screenshot
+
+Let me connect all these components through one example.
+
+Suppose a screenshot is saved in Downloads.
+
+It contains the identifier:
+
+`EXP-DROPOUT-9182`
+
+But the identifier exists only as pixels. It is not available as selectable text.
+
+The Rust filesystem watcher detects the new image.
+
+It debounces the event and emits an NDJSON upsert message to Python.
+
+The bounded queue receives the event, coalesces duplicates, and waits for the file to remain stable for approximately 1.5 seconds.
+
+A worker picks up the job.
+
+The incremental checks determine that the image is new, so it needs processing.
+
+The extraction router identifies the file as an image and sends it to the OCR pipeline.
+
+RapidOCR with PP-OCRv4 recognises the characters.
+
+Because the screenshot uses tightly spaced text, OCR may initially produce something like:
+
+`ReferenceEXP-DROPOUT-9182`
+
+The post-processing stage uses its structural identifier rule to recover the boundary:
+
+`Reference EXP-DROPOUT-9182`
+
+The chunker creates a chunk containing the OCR text.
+
+It calculates the chunk hash and assigns the chunk an identity based on the hash and occurrence count.
+
+The catalog inserts the chunk and updates the FTS5 index inside a SQLite transaction.
+
+The embedder then produces a 384-dimensional vector for the chunk.
+
+The vector is inserted into HNSW using the chunk database ID as the vector label.
+
+Once the vector has been inserted, the chunk is marked as embedded.
+
+Now, sometime later, the user searches:
+
+`EXP-DROPOUT-9182`
+
+The query is embedded using the query instruction prefix.
+
+The query classifier recognises this as an identifier-like query.
+
+Therefore, the system selects the sharper RRF configuration with `k = 4`, increases the BM25 weight, and reduces the vector weight.
+
+The vector index returns the correct chunk at approximately rank 15 because the embedding model has no meaningful understanding of that identifier.
+
+BM25 returns the same chunk at rank 1 because the identifier exists in the OCR-corrected text.
+
+RRF combines these contributions.
+
+The result wins because the exact BM25 match receives a strong contribution under the adaptive ranking configuration.
+
+Finally, the system loads the corresponding chunk metadata, highlights the identifier, and returns the image file as the search result.
+
+This single example demonstrates why the project needs OCR, text correction, embeddings, HNSW, BM25, adaptive fusion, and the final highlighting pipeline.
+
+It also demonstrates that the system can search content that originally existed only as pixels.
+
+## 19. Crash recovery and consistency between SQLite and HNSW
+
+Another important engineering challenge is that the project uses two separate storage systems.
+
+SQLite stores the catalog and chunks.
+
+hnswlib stores the vector index.
+
+These systems do not have one shared transaction.
+
+That creates a consistency problem.
+
+Suppose the system inserts a chunk into SQLite and then adds its vector to the in-memory HNSW index.
+
+The process might be killed before the vector index is successfully saved to disk.
+
+SQLite may say that the chunk is embedded, but the persisted HNSW index may not contain its vector.
+
+The chunk then exists in the catalog but cannot be retrieved through vector search.
+
+The project discovered this type of failure by deliberately killing the watcher process during indexing.
+
+The catalog indicated that the file was indexed and that the chunk was embedded.
+
+However, the persisted vector index contained 1,624 labels while the new chunk was number 1,625.
+
+This demonstrated that the two storage systems had different durability guarantees.
+
+### Dirty marker
+
+The solution uses a metadata flag called `vectors_dirty`.
+
+Before embedding operations, the catalog records that the vector index may be dirty.
+
+The system adds vectors to HNSW and only then marks the corresponding chunks as embedded.
+
+When the vector index is flushed successfully to disk, the dirty marker is cleared.
+
+If the application starts again and detects that the dirty marker remains set, it knows that the vector store may be inconsistent and triggers reconciliation.
+
+### Why is this better than checking `embedded = 0`?
+
+The normal resume mechanism looks for chunks marked as not yet embedded.
+
+But the crash scenario is more complicated.
+
+A chunk can be marked as embedded in SQLite even though the corresponding vector was never safely persisted.
+
+Therefore, `resume()` alone cannot detect every inconsistency.
+
+### Reconciliation
+
+The project has a `reconcile()` mechanism.
+
+It compares the chunk IDs stored in SQLite against the labels present in HNSW.
+
+If a chunk exists in the catalog but is missing from the vector index, its embedding can be regenerated.
+
+If an orphaned vector exists without a corresponding catalog chunk, it can be removed or marked for deletion.
+
+There is also a `prune_missing()` mechanism for cleaning up catalog records whose underlying files have disappeared.
+
+The three recovery mechanisms have different responsibilities:
+
+- `resume()` handles chunks that are explicitly marked as not embedded.
+- `reconcile()` compares the catalog and the vector index.
+- `prune_missing()` removes indexed records whose source files no longer exist.
+
+### Time-based autosave
+
+While fixing this problem, another issue was identified.
+
+The original autosave logic relied on indexing a certain number of files, such as 200, before flushing.
+
+But a background watcher may index only one file every few minutes.
+
+In that situation, it might never reach 200 files, leaving vectors unsaved for a long time.
+
+The project therefore uses both a count-based and time-based autosave mechanism.
+
+The vector index is flushed after approximately 200 files or after approximately 20 seconds, whichever comes first.
+
+### Why does searching warn instead of repairing?
+
+The project makes a deliberate separation between read and write operations.
+
+Indexing can repair the vector index because it is already responsible for expensive processing and embedding generation.
+
+Searching should not unexpectedly perform a long re-indexing operation.
+
+However, silently returning incomplete search results would be misleading.
+
+Therefore, the indexing path can recover the system, while the search path checks the consistency state and warns the user.
+
+## 20. Concurrent indexing and resource management
+
+The project also considers concurrency.
+
+It uses Python threads rather than multiprocessing for the worker pool.
+
+A common objection is that Python threads are restricted by the Global Interpreter Lock, or GIL.
+
+However, the expensive operations in this pipeline are largely performed by native libraries.
+
+The project documentation identifies ONNX Runtime inference, PyMuPDF parsing, OCR, hashing, and SQLite operations as stages that release the GIL while performing their main work.
+
+Therefore, threads allow useful concurrency without requiring multiple Python processes.
+
+Multiprocessing would create additional overhead, including serialising documents and vectors across process boundaries and potentially loading another copy of the embedding model.
+
+### Why is OCR serialised?
+
+OCR is one of the most CPU-intensive stages.
+
+Running several OCR jobs at the same time on a laptop may make every OCR job slower and make the entire machine less responsive.
+
+The project uses one shared OCR engine behind a process-wide lock.
+
+The lock is held during the recognition pass, not merely during engine initialisation.
+
+That is a deliberate resource-scheduling decision.
+
+**Serialising OCR is part of the backpressure strategy for the heaviest job type.**
+
+The system also limits file sizes, OCR pages per file, and maximum extracted characters to protect itself against unusually large or pathological inputs.
+
+The configuration includes a maximum file size of approximately 512 MB, a maximum document character count of approximately eight million, and a maximum of 40 OCR pages per file.
+
+## 21. Safe auto-renaming
+
+Mnemo also contains a feature that proposes better filenames.
+
+For example, suppose a screenshot has a machine-generated name such as:
+
+`Screenshot 2026-03-207 14120722.png`
+
+The system can analyse the extracted content and suggest a more informative name based on the document title or important keywords.
+
+However, renaming files automatically is dangerous.
+
+A background process that can modify filenames should not be allowed to make irreversible changes without user control.
+
+Therefore, Mnemo creates **rename proposals rather than applying them automatically**.
+
+The interface shows the suggested filename and a confidence score.
+
+The user can open the original file, inspect the content, and approve or reject the proposal.
+
+The rename operation uses eight safety checks:
+
+1. The source file must still exist and must be a regular file.
+2. The source file must not have changed since the proposal was created. The system checks its size and modification time.
+3. Both the source and destination must remain within a configured watched directory.
+4. The operation must stay in the same directory. It is a rename, not a move.
+5. The file extension must remain unchanged.
+6. The destination name must be sanitised and must not collide with an existing file.
+7. A human must approve the rename.
+8. The operation must be recorded so that it can be undone.
+
+The sanitisation step prevents path separators, control characters, invalid filename components, and Windows reserved device names.
+
+The system also avoids overwriting an existing destination. It can add a numeric suffix instead.
+
+It uses `os.rename` rather than `shutil.move`, because a same-directory rename can be atomic, whereas a move across devices may turn into a copy followed by a delete.
+
+Another important product decision is that the system only considers filenames that look machine-generated.
+
+It does not try to rename every filename that appears imperfect.
+
+For example, if someone has deliberately named a document `thesis-final-actually-final.pdf`, the application should leave that filename alone.
+
+The principle is that the user should remain in control of their filesystem.
+
+There are also tests that check whether the application correctly refuses unsafe renames. For a potentially destructive feature, testing what the system refuses to do is just as important as testing successful operations.
+
+## 22. API, CLI, and user interface
+
+The project exposes its functionality through three main interfaces.
+
+### Command-line interface
+
+The CLI is implemented using Typer and Rich.
+
+It supports commands such as:
+
+- `index` to index directories.
+- `reindex` to force indexing again.
+- `search` to search the indexed content.
+- `watch` to run the background watcher.
+- `serve` to start the local web interface.
+- `renames` to review, approve, reject, and undo rename proposals.
+- `stats` to inspect the index.
+- `doctor` to check and repair consistency.
+- `compact` to compact the HNSW graph.
+- `fetch-models` to download the required models.
+- `config` to inspect or change configuration.
+- `bench` to run performance and retrieval benchmarks.
+
+### FastAPI server
+
+The server is built using FastAPI and Uvicorn.
+
+It provides endpoints for search, statistics, file metadata, serving watched files, opening files in the operating system, managing rename proposals, and starting indexing operations.
+
+The server binds to:
+
+`127.0.0.1:8787`
+
+This means it is intended to be accessed locally rather than exposed as a public network service.
+
+### Frontend
+
+The web interface is implemented as a single HTML file.
+
+It does not require React, an npm toolchain, or a separate frontend build system.
+
+It provides a search box, highlighted result passages, a timing display, and a rename review queue.
+
+The project uses a local web UI rather than introducing a larger desktop framework because the interface is relatively simple.
+
+### Security checks
+
+The API endpoints that read or open files perform root-containment checks.
+
+The project uses path-normalisation utilities and `os.path.commonpath` rather than a simple string-prefix test.
+
+A naive prefix test can incorrectly treat a path such as `/home/user-evil` as a subdirectory of `/home/user`.
+
+The path-containment check is designed to fail closed: if the system cannot prove that a path is inside an allowed root, it refuses the operation.
+
+The project also uses these checks in the rename workflow.
+
+There is no authentication on the local server, so this is an important limitation to acknowledge. The localhost bind address is part of the security boundary, and changing that configuration would require additional protection.
+
+## 23. Performance and benchmarking
+
+An important part of the project is that it does not rely only on theoretical claims.
+
+It includes a benchmark suite that measures retrieval quality, indexing throughput, search latency, memory use, and the effect of HNSW parameters.
+
+The benchmark corpus is generated rather than using someone's private documents.
+
+It contains:
+
+- 496 files.
+- 1,624 chunks.
+- Approximately 66,099 tokens.
+- 65 labelled queries.
+- A mix of PDFs, images, screenshots, Word documents, Markdown, source code, and text files.
+
+The corpus is generated with known ground truth, which makes the evaluation reproducible.
+
+The benchmark was run on a Windows machine with Python 3.12.10, six logical CPU cores, 8 GB RAM, and CPU-only inference, according to the project guide.
+
+### Retrieval quality
+
+The reported retrieval metrics are:
+
+| Retrieval method | Recall@1 | Recall@5 | MRR |
+|---|---:|---:|---:|
+| Vector search | 0.5385 | 0.8000 | 0.6269 |
+| BM25 | 0.5231 | 0.8154 | 0.6449 |
+| Hybrid | **0.7077** | **0.8923** | **0.7826** |
+
+Recall@1 measures how often the correct result appears as the first result.
+
+Recall@5 measures how often the correct result appears within the top five results.
+
+MRR stands for Mean Reciprocal Rank. It rewards a system for placing the correct result near the top of the ranking.
+
+The main result is that hybrid retrieval achieves approximately 0.708 recall@1, compared with approximately 0.538 for vector search and 0.523 for BM25 alone.
+
+That is an improvement of roughly 17 percentage points over either individual method.
+
+The benchmark also reports exact-term recall of approximately 0.94 for BM25 and hybrid search, while vector search is lower.
+
+The semantic-query results show the complementary advantage of vector search.
+
+### Search latency
+
+The reported median search latency is approximately 13.7 milliseconds.
+
+The breakdown is important:
+
+- Query embedding takes approximately 8.7 ms.
+- Result assembly and highlighting take approximately 3.1 ms.
+- BM25 takes approximately 1.0 ms.
+- Loading chunk information takes approximately 0.4 ms.
+- HNSW vector search takes approximately 0.19 ms.
+- RRF fusion takes approximately 0.05 ms.
+
+The 50th percentile is approximately 13.69 ms, the 95th percentile is approximately 16.69 ms, and the 99th percentile is approximately 17.56 ms in the reported benchmark.
+
+The interesting observation is that the embedding model consumes approximately 64% of the median search time.
+
+The HNSW query itself consumes only around 1.4%.
+
+This means that making HNSW twice as fast would not significantly improve total search latency.
+
+The more meaningful optimisation opportunities would be a smaller embedding model, quantisation, or caching repeated query embeddings.
+
+### Indexing performance
+
+The reported indexing throughput is approximately 448 files per minute.
+
+For the generated benchmark, 496 files were indexed in approximately 66.42 seconds.
+
+The breakdown is approximately:
+
+- Extraction, including OCR: 57% of the time.
+- Embedding: 40%.
+- Hashing, chunking, and SQLite work: 3%.
+
+The most expensive files are images and scanned documents.
+
+The benchmark reports approximately 6.909 seconds per image file compared with approximately 0.035 seconds per plain-text file.
+
+That is roughly a 197-times difference.
+
+This explains why the system avoids OCR whenever a usable PDF text layer is already available.
+
+### HNSW accuracy and approximation cost
+
+The project also compares approximate HNSW search with exact brute-force nearest-neighbour search.
+
+This is important because an approximate search system should be measured against an exact reference.
+
+At the selected configuration, the project reports approximately 0.987 recall relative to exact search and a speed improvement of roughly 168 times.
+
+The benchmark reports an HNSW median query time of approximately 0.25 ms compared with approximately 42.55 ms for exact search.
+
+The project also sweeps 45 HNSW parameter combinations.
+
+One important observation is that high recall can be obtained by spending more time when building the graph, or by spending more time on every query.
+
+Increasing `ef_construction` costs more once during index construction.
+
+Increasing `ef_search` costs additional time for every query.
+
+This leads to an important engineering principle:
+
+**Construction effort amortises, while search effort does not.**
+
+For a continuously used search engine, paying a little more during index construction can be preferable to paying more on every keystroke.
+
+## 24. Project limitations and future improvements
+
+I would also like to acknowledge the limitations of the current implementation.
+
+First, the benchmark corpus is synthetic.
+
+That makes it reproducible and gives it known ground truth, but real documents are messier. They contain tables, formulas, inconsistent layouts, poor scans, and multilingual content.
+
+So I would not claim that the reported recall@1 value of 0.708 is guaranteed for every real user's filesystem.
+
+The next step would be to evaluate the system on a real personal document collection alongside the generated benchmark.
+
+Second, the project has 207 collected tests, but it does not have a CI workflow that automatically runs them on every change.
+
+Third, the Rust watcher and the frontend do not have the same level of test coverage as the Python processing components. A cross-language integration test for the Rust NDJSON output would be particularly useful.
+
+Fourth, the query classifier is based on a narrow heuristic. A learned query classifier could eventually be investigated, but it would need to be evaluated carefully so that it does not introduce another silent retrieval failure.
+
+Fifth, the system is currently designed as a single-user, single-machine application.
+
+Its local architecture is intentional, but it does not provide a complete multi-user or distributed deployment model.
+
+Sixth, the embedding model and OCR text-repair path are English-oriented. Multilingual support would require an appropriate multilingual embedding model and changes to the lexicon and segmentation logic.
+
+Seventh, there are still seven benchmark queries that neither vector search nor BM25 successfully retrieves. Analysing those failures could reveal opportunities for better chunking, reranking, or query processing.
+
+### What happens if the system grows to one million files?
+
+There are four major scaling challenges.
+
+The first is vector memory.
+
+At approximately 4.5 KB of RAM per chunk, one million chunks would require around 4.5 GB of memory according to the project's estimate.
+
+Possible solutions include int8 scalar quantisation or a disk-backed vector index such as DiskANN.
+
+The second challenge is HNSW compaction.
+
+Rebuilding a very large graph while holding a write lock could create a significant stall. A shadow-index rebuild followed by an atomic swap could reduce this problem.
+
+The third challenge is filesystem reconciliation.
+
+Walking a million files periodically becomes expensive. Incremental reconciliation based on directory modification times could help.
+
+The fourth challenge is SQLite write throughput.
+
+SQLite has a single-writer model, so batching chunk insertions across files could become necessary.
+
+Moving keyword search into a separate storage system might also become attractive, but it would reintroduce the cross-store consistency problem that the project intentionally avoided.
+
+These improvements would need to be measured before changing the architecture.
+
+## 25. Closing summary
+
+To summarise, Mnemo is a local semantic search system that indexes the actual content of a user's filesystem rather than depending on filenames.
+
+The indexing pipeline detects filesystem events, extracts document text, applies OCR to scanned pages and images, repairs certain OCR errors, splits the content into meaningful chunks, and generates 384-dimensional embeddings using BGE-small.
+
+The project uses SQLite FTS5 and BM25 for keyword retrieval, and hnswlib with HNSW for semantic vector retrieval.
+
+It then combines their results using Reciprocal Rank Fusion.
+
+The particularly interesting part is that the RRF configuration adapts to the query type, because an ordinary natural-language question and an exact technical identifier require different retrieval behaviour.
+
+The indexing pipeline also uses three incremental gates and content-based chunk identities, so a small document modification does not force the system to re-embed an entire large document.
+
+On the systems side, it uses a Rust filesystem watcher, NDJSON communication, debouncing, a bounded queue, backpressure, worker threads, low-power mode, and OCR serialisation.
+
+The project also considers storage consistency and crash recovery because SQLite and HNSW do not share a transaction.
+
+Finally, it includes a safe rename-proposal mechanism, a local API, a CLI, a web interface, automated tests, and a reproducible benchmark suite.
+
+The headline benchmark result is that hybrid retrieval achieves approximately 0.708 recall@1, compared with 0.538 for vector search and 0.523 for BM25 alone, on the project's generated corpus.
+
+The key engineering lesson I take from this project is that building a useful search engine is not just about choosing an embedding model or a vector database.
+
+It requires making the entire pipeline work together: document extraction, OCR quality, chunking, representation learning, retrieval, ranking, incremental updates, storage consistency, concurrency, performance measurement, and safety.
+
+**The central idea is simple: help users find a file by remembering what was inside it, rather than remembering what they named it.**
+
+Thank you.
+
+---
+
+# Additional technical explanations to keep ready for follow-up questions
+
+These are not part of the main speech. They are the technical details I would prepare to explain when an interviewer interrupts and asks for deeper clarification.
+
+## A. Important terms
+
+| Term | Meaning in this project |
+|---|---|
+| OCR | Converts text represented as image pixels into machine-readable text. |
+| PP-OCRv4 | OCR model used through RapidOCR. |
+| ONNX Runtime | Runtime used to perform local model inference on the CPU. |
+| Embedding | A numerical vector representing the semantic content of text. |
+| 384-dimensional vector | The embedding produced by BGE-small has 384 numerical values. |
+| Tokenizer | Converts text into the tokens used by the embedding model. |
+| Chunking | Splits a document into smaller passages that can be indexed and retrieved independently. |
+| CLS pooling | Uses the transformer model's CLS representation as the passage embedding. |
+| Cosine similarity | Measures the angular similarity between two vectors. |
+| BM25 | A keyword-retrieval ranking function based on term frequency, inverse document frequency, and document-length normalisation. |
+| FTS5 | SQLite's full-text search extension, used here for BM25 retrieval. |
+| HNSW | Hierarchical Navigable Small World; a graph-based approximate nearest-neighbour algorithm. |
+| ANN | Approximate Nearest Neighbour search. |
+| RRF | Reciprocal Rank Fusion, which combines ranked result lists. |
+| Recall@1 | Fraction of queries for which the correct result is ranked first. |
+| Recall@5 | Fraction of queries for which the correct result appears in the first five positions. |
+| MRR | Mean Reciprocal Rank; measures how highly the correct result is ranked. |
+| Debouncing | Combining multiple closely spaced notifications into one logical event. |
+| Backpressure | Preventing incoming work from overwhelming downstream processing capacity. |
+| WAL | Write-Ahead Logging, a SQLite journaling mode that supports concurrent reading and writing. |
+| Tombstone | A deleted vector marker retained until the HNSW index is compacted. |
+| Dirty marker | A persisted indication that the vector index may not be synchronised with the catalog. |
+| Reconciliation | Comparing the catalog with the vector index and repairing missing or orphaned records. |
+| GIL | Python's Global Interpreter Lock. |
+| NDJSON | Newline Delimited JSON; one JSON object per line. |
+| Magic bytes | File-content bytes used to help identify the actual file format. |
+| Viterbi-style segmentation | Dynamic programming that chooses a low-cost sequence of word boundaries. |
+
+## B. Important values worth memorising
+
+| Component | Project configuration or reported value |
+|---|---|
+| Embedding model | BAAI/bge-small-en-v1.5 |
+| Embedding dimension | 384 |
+| Model sequence limit | 512 tokens |
+| Chunk target | 448 tokens |
+| Chunk maximum | 510 tokens |
+| HNSW metric | Cosine |
+| HNSW M | 16 |
+| HNSW ef_construction | 400 |
+| HNSW ef_search | 64 |
+| Normal RRF k | 60 |
+| Identifier RRF k | 4 |
+| Identifier BM25 weight | 3 times the normal weight |
+| Identifier vector weight | 0.35 times the normal weight |
+| Queue capacity | 2,048 jobs |
+| Normal worker count | 3 |
+| Battery worker count | 1 |
+| Settle delay | 1.5 seconds |
+| OCR repair unknown-character threshold | 35% |
+| HNSW tombstone compaction threshold | 25% |
+| Rename safety guards | 8 |
+| Collected tests | 207 |
+| Generated benchmark files | 496 |
+| Generated benchmark chunks | 1,624 |
+| Labelled benchmark queries | 65 |
+| Hybrid Recall@1 | 0.7077 |
+| Hybrid Recall@5 | 0.8923 |
+| Hybrid MRR | 0.7826 |
+| Search p50 | 13.69 ms |
+| Search p95 | 16.69 ms |
+| Search p99 | 17.56 ms |
+| Indexing throughput | 448.1 files/minute |
+
+## C. Five lines to remember under interview pressure
+
+1. **Why hybrid search?** Because vector search understands semantic similarity while BM25 is better at exact terms and identifiers. Their failures are complementary.
+
+2. **Why RRF?** Because cosine similarity and BM25 scores are on incomparable scales, so I combine ranks rather than raw scores.
+
+3. **Why adaptive RRF?** Because a natural-language query benefits from agreement between retrievers, while an exact identifier query should trust a strong BM25 match more heavily.
+
+4. **Why content-based chunk identity?** Because inserting one paragraph should not force the system to re-embed every subsequent chunk just because its position changed.
+
+5. **What is the biggest systems problem?** Keeping the SQLite catalog and the separate HNSW vector index consistent across crashes, which is why the project uses a dirty marker, reconciliation, and time-based autosaving.
+
+## D. Which source files should I be able to walk through?
+
+When an interviewer asks where a particular mechanism is implemented, these are the main files identified in the project guide:
+
+| File | What to explain |
+|---|---|
+| `mnemo/index.py` | The indexing pipeline, three gates, chunk diff, embedding, and recovery. |
+| `mnemo/search.py` | Hybrid retrieval, adaptive RRF, candidate fusion, and result ranking. |
+| `mnemo/chunk.py` | Chunk boundaries, token counting, overlap, heading breadcrumbs, and chunk identity. |
+| `mnemo/embed.py` | BGE model, ONNX inference, pooling, query prefix, batching, and vector generation. |
+| `mnemo/lexicon.py` | Corpus-learned lexicon and Viterbi OCR text repair. |
+| `mnemo/extract/pdf.py` | PDF text-layer extraction and per-page OCR fallback. |
+| `mnemo/extract/ocr.py` | OCR engine initialisation and serialised inference. |
+| `mnemo/store/catalog.py` | SQLite schema, FTS5, BM25, chunk IDs, and transactions. |
+| `mnemo/store/vectors.py` | HNSW parameters, vector persistence, tombstones, compaction, and locks. |
+| `mnemo/queue.py` | Bounded queue, job coalescing, settle delay, and backpressure. |
+| `mnemo/rename.py` | Rename proposals, safety guards, approval, and undo. |
+| `mnemo/server.py` | FastAPI endpoints and filesystem path checks. |
+| `daemon/src/main.rs` | Rust watcher, event filtering, debouncing, and NDJSON output. |
+
+**My recommendation:** Do not memorise this speech word for word. Practise explaining the complete data flow from a file arriving in Downloads to a highlighted search result. Then practise defending the three most important design decisions: hybrid retrieval, content-identity incremental indexing, and crash consistency between SQLite and HNSW. Those explanations demonstrate much deeper understanding than simply listing technologies.
