@@ -1,0 +1,56 @@
+================================================================================
+INTERVIEW MORNING — 30-MINUTE RAPID REVISION SHEET
+MathWorks EDG (Dual / Masters / PhD) — Embedded Systems | Gaurav Singh Bora
+================================================================================
+
+1. C MEMORY & QUALIFIERS (10-SEC ANSWERS)
+   - Segments: .text/.rodata (Flash) | .data (init globals, Flash->RAM at boot)
+               | .bss (zero globals, RAM) | Heap (up, malloc) | Stack (down, LIFO)
+   - `volatile`: Value changes outside C flow (MMIO register, ISR flag). Disables
+                 compiler register-caching / loop-hoisting. NOT atomic!
+   - `const volatile uint32_t * const reg = (const volatile uint32_t *)0x4002C000U;`
+     -> const ptr to read-only (`const`) hardware-updated (`volatile`) 32-bit reg!
+   - `const int *p` (immutable data) vs `int * const p` (immutable pointer).
+   - `static` local = lifetime in .data/.bss (non-reentrant!);
+     `static` global/fn = internal linkage (private to current .c file).
+
+2. BITWISE IDIOMS (ALWAYS USE UNSIGNED `1U`!)
+   - Set: `x |= (1U << k)`   | Clear: `x &= ~(1U << k)` | Toggle: `x ^= (1U << k)`
+   - Read: `(x >> k) & 1U`   | Power of 2: `x != 0 && (x & (x - 1U)) == 0`
+   - Clear lowest set bit: `x &= (x - 1U)` | Isolate lowest set bit: `x & (~x + 1U)`
+   - Little-Endian (`0x12345678` -> `78 56 34 12` at lowest addr): x86, ARM, RISC-V.
+
+3. OS, CONCURRENCY & RTOS
+   - Mutex vs Binary Semaphore: Mutex has OWNERSHIP + Priority Inheritance (never
+     lock/unlock in ISR!); Semaphore has NO ownership (ISR signals worker task!).
+   - Priority Inversion: Low holds mutex, High blocks on it, Medium preempts Low!
+     Fix: Priority Inheritance (boost Low -> High temporarily) / Priority Ceiling.
+   - ISR Rules: Ultra-short Top-Half! NEVER sleep, block, lock mutex, `malloc`, or
+     `printf` inside ISR -> push to lock-free Ring Buffer + signal Bottom-Half task.
+   - Reentrant != Thread-Safe: A function locking a global mutex is thread-safe,
+     but if interrupted mid-execution by an ISR calling the same function -> DEADLOCK!
+   - DMA + Cache: Clean/Flush cache before DMA TX; Invalidate cache before CPU reads DMA RX!
+
+4. EMBEDDED PROTOCOLS (1-LINE COMPARISON)
+   - UART: Async, 2 wires (TX/RX), full-duplex, 1-to-1, matched baud rate.
+   - SPI:  Sync, 4 wires (MOSI/MISO/SCLK/CS), full-duplex, fastest (ADC/Flash).
+   - I2C:  Sync, 2 wires (SDA/SCL open-drain + pull-ups), half-duplex, 7-bit addr + ACK.
+   - CAN:  2-wire differential (CAN_H/CAN_L), message-ID bitwise arbitration (0 wins),
+           extreme noise immunity -> Automotive / CARLA real-vehicle standard!
+
+5. YOUR THESIS PITCH (PROF. INDRANIL SAHA — EEG + STL + CARLA)
+   - Why STL over Black-Box NN: Auditable temporal bounds + quantitative robustness
+     `rho(phi, w, t)` (>0 satisfied margin, <0 violation distance).
+   - TeLEx: Smooth tightness metric learns tight intervals/thresholds from positive
+     traces alone (avoids vacuous `-inf` bounds!). Left/Right emerge as mirrors!
+   - RTAMT Online: Translates bounded-future STL into equirobust past-STL
+     (`historically[a,b]`, `once[a,b]`) with $O(1)$ sliding-window monotonic deque.
+   - Offline vs Online Filter Trap: MNE `filtfilt` is zero-phase non-causal; online
+     closed-loop control MUST use causal IIR (`sosfilt` / `CMSIS-DSP` biquad) + 50Hz notch!
+
+6. PPT / GD / MANAGERIAL GOLDEN RULES
+   - Take notes during PPT! Quote 1 specific detail in GD/Managerial.
+   - Embrace EDG's ~50% customer engineering support + ~50% R&D project model!
+   - Connect `STL/RTAMT` -> Simulink Design Verifier / Requirements Toolbox, and
+     `DepAnalyzer` -> Polyspace Static Code Analysis!
+================================================================================

@@ -1,0 +1,384 @@
+================================================================================
+MATHWORKS - EDG (DUAL / MASTERS / PHD) - EMBEDDED SYSTEMS TRACK
+3-4 DAY CRASH COURSE: EXACTLY WHAT TO STUDY & IN WHAT FLOW
+Candidate: Gaurav Singh Bora (M.Tech CSE, IIT Kanpur)
+================================================================================
+
+FIRST: UNDERSTAND WHY YOU GOT SHORTLISTED & HOW THEY WILL INTERVIEW YOU
+--------------------------------------------------------------------------------
+1. WHY THEY PICKED YOUR RESUME FOR "EMBEDDED SYSTEMS" (EVEN THOUGH YOU ARE CSE):
+   - Your M.Tech Thesis under Prof. Indranil Saha (Cyber-Physical Systems / Formal
+     Methods): "EEG Head-Gesture Control for Assistive Driving in CARLA using
+     Signal Temporal Logic (STL, TeLEx, RTAMT)".
+     -> MathWorks builds Simulink, Embedded Coder, Simulink Design Verifier,
+        Requirements Toolbox (temporal logic!), and Autonomous Driving Toolbox!
+   - Systems & Low-Level Languages on your resume: C, Rust, Linux, ONNX Runtime
+     (local/edge inference in Mnemo), and Python AST Static Analysis (DepAnalyzer
+     -- very similar in spirit to MathWorks Polyspace static code analyzer!).
+   - Your Topmate GATE CSE mentoring: EDG (Engineering Development Group) involves
+     ~50% customer-facing high-level technical engineering support + ~50% R&D
+     project rotations before moving into a permanent product team. Communication
+     and mentoring are HUGE green flags for EDG.
+
+2. WHAT ROUNDS TO EXPECT (CAMPUS PLACEMENT FORMAT):
+   - [If OA not done yet]: 90 mins HackerRank (Math/Aptitude + CS/OS/Embedded MCQs
+     + C/C++/Python snippet outputs + 2 LeetCode Easy-Medium coding questions).
+   - Pre-Placement Talk (PPT) + Group Discussion (GD) [15-20 mins]:
+     * CRITICAL TRAP: Pay 100% attention in PPT! They literally ask in GD/HR:
+       "What stood out to you in our PPT about EDG?"
+     * GD is collaborative, NOT a fish market. Speak 2-3 times with structure,
+       listen actively, let others speak, summarize cleanly.
+   - Technical Interview Round 1 (60-75 mins on HackerRank CodePair / Whiteboard):
+     * 1-2 Live DSA / Low-Level Coding problems (e.g., Circular Buffer, Bit
+       manipulation, Linked List, Tree/Graph DFS-BFS, Array/Sliding Window).
+     * C Language & Memory Mechanics (snippet debugging, output prediction,
+       pointers, volatile, const, static, struct padding, stack vs heap).
+     * Operating Systems, Concurrency & RTOS / Embedded Fundamentals.
+   - Technical Deep-Dive / Thesis Round (often merged with Tech 1 or separate Tech 2
+     for M.Tech/PhD):
+     * 25-35 mins deep grilling on your M.Tech Thesis (EEG -> STL -> TeLEx ->
+       RTAMT -> CARLA closed-loop control) + Mnemo (Rust/ONNX) + DepAnalyzer.
+     * "How would you deploy this on a real embedded target / microcontroller /
+       automotive ECU with strict real-time deadlines?"
+   - Managerial Round (30-45 mins):
+     * Deep behavioral & situational check: "Why MathWorks?", "Why EDG?", "Why
+       Embedded Systems track as a CSE student?", handling ambiguity, conflict,
+       deadlines, customer empathy.
+   - HR Round (15-25 mins):
+     * Location preference (Hyderabad / Bangalore), long-term goals, EDG model
+       alignment, culture fit.
+
+
+================================================================================
+GO WITH THE FLOW: YOUR EXACT 4-DAY STUDY SEQUENCE (DO IN THIS EXACT ORDER)
+================================================================================
+
+--------------------------------------------------------------------------------
+PHASE 1 (DAY 1 - FIRST HALF): C PROGRAMMING & MEMORY UNDER THE HOOD [HIGHEST ROI]
+--------------------------------------------------------------------------------
+MathWorks Embedded panels LOVE pasting small C snippets and asking: "Will this
+compile? What does it print? Where does this variable live in memory? Fix the bug."
+Note: Since your resume lists C, Rust, Python, Java (and NOT C++), tell the
+interviewer upfront: "My primary systems languages are C and Rust, and Python for
+ML/scripting." Know C deeply, plus basic OOP concepts (from Java/Python) just in case!
+
+Study in this exact flow:
+  1. Compilation Pipeline of a C program:
+     - Source (.c) -> Preprocessor (.i) -> Compiler (.s assembly) -> Assembler (.o
+       object file) -> Linker (executable / ELF binary).
+     - Static linking (.a) vs Dynamic linking (.so / .dll).
+     - Header guards (#ifndef / #define / #endif or #pragma once) & why needed.
+  2. Memory Layout of a C Process (MUST DRAW FROM MEMORY):
+     - Text/Code segment (read-only instructions, string literals).
+     - Initialized Data segment (.data: global & static initialized vars).
+     - Uninitialized Data segment (.bss: global & static zero-initialized vars).
+     - Heap (grows upward: malloc, calloc, realloc, free).
+     - Stack (grows downward: stack frames, local variables, return addresses).
+  3. Storage Classes & Type Qualifiers (100% GUARANTEED QUESTION):
+     - `volatile`: Tells compiler variable can change unexpectedly outside program
+       flow (Memory-Mapped I/O registers, ISR shared flags, multi-threaded hardware
+       status). Prevents compiler caching in CPU register / optimizing away reads!
+     - `const volatile` together! (Yes! Read-only hardware status register: code
+       cannot modify it -> const, hardware modifies it -> volatile).
+     - `static`:
+       a) Inside function: retains value across calls (stored in .data/.bss, not stack).
+       b) Global variable / function: restricts linkage/visibility to current file
+          (translation unit) -- encapsulation in C!
+     - `extern`: Declares variable/function defined in another translation unit.
+     - Const pointers:
+       * `const int *p` (pointer to const int -- data cannot change, pointer can).
+       * `int *const p` (const pointer to int -- pointer cannot change, data can).
+       * `const int *const p` (neither can change).
+  4. Pointers, Memory Bugs & Dynamic Allocation:
+     - Dangling pointer, Wild (uninitialized) pointer, NULL pointer, Void pointer.
+     - Function pointers (syntax, callbacks, interrupt vector tables!).
+     - `malloc` vs `calloc` vs `realloc`, memory leaks, double free, stack overflow
+       vs heap fragmentation (why `malloc` is avoided in safety-critical embedded
+       loops / MISRA-C!).
+  5. Structs, Unions, Padding & Endianness:
+     - Struct memory alignment & structure padding (`sizeof(struct)` surprises!),
+       how ordering members from largest to smallest saves RAM, `#pragma pack(1)`.
+     - `struct` vs `union` (shared memory = size of largest member; used for
+       register bitfields, protocol packet parsing, checking endianness).
+     - Little-Endian vs Big-Endian: how `0x12345678` is stored in memory, and 3-line
+       C code to detect endianness of the machine + byte-swap macro.
+  6. Preprocessor Macros vs Inline Functions:
+     - Macro traps: `#define SQR(x) ((x)*(x))` -- why parentheses are mandatory,
+       side effects like `SQR(i++)`, no type checking vs `static inline` functions.
+  7. Bit Manipulation Mastery (WRITE THESE WITHOUT THINKING):
+     - Set bit k:        `n |= (1U << k)`
+     - Clear bit k:      `n &= ~(1U << k)`
+     - Toggle bit k:     `n ^= (1U << k)`
+     - Check bit k:      `(n >> k) & 1U`
+     - Extract bit range [l..r] using bitmask.
+     - Check power of 2: `n > 0 && (n & (n - 1)) == 0`
+     - Count set bits (Brian Kernighan's `n &= (n - 1)` loop).
+     - Reverse bits of a 32-bit unsigned integer, swap odd/even bits, find single
+       non-repeating element using XOR.
+  8. Quick Rust-to-C Bridge (BONUS SUPERPOWER FROM YOUR RESUME):
+     - Be ready to answer in 60 seconds: "You know C and Rust. How does Rust prevent
+       embedded C memory bugs (ownership, borrowing, lifetimes, no data races, zero-
+       cost abstractions) without a garbage collector?" Interviewers LOVE this!
+
+--------------------------------------------------------------------------------
+PHASE 2 (DAY 1 - SECOND HALF): OS, CONCURRENCY & RTOS FOR EMBEDDED SYSTEMS
+--------------------------------------------------------------------------------
+You studied OS for GATE CSE (and you mentor GATE CSE!). You already know 70% of
+this -- now pivot your GATE OS knowledge toward Real-Time & Embedded Systems!
+
+Study in this exact flow:
+  1. Process vs Thread & Context Switching:
+     - What PCB/TCB stores; what is shared between threads (code, data, heap, open
+       files) vs private per thread (stack, registers, program counter).
+     - What happens step-by-step during a context switch & why thread switch is
+       faster than process switch (no TLB flush / page table switch).
+  2. Synchronization Primitives (FAVORITE MATHWORKS TOPIC):
+     - Race condition, Critical Section, Atomic operations.
+     - Mutex vs Binary Semaphore (CRITICAL DIFFERENCE: Ownership! Only the thread
+       that locked a mutex can unlock it; a semaphore can be signaled from another
+       thread or an ISR!).
+     - Counting Semaphore, Condition Variables, Spinlock vs Mutex (when spinlock
+       makes sense on multicore for tiny critical sections vs wasting CPU on single
+       core).
+     - Producer-Consumer problem & Reader-Writer problem.
+  3. Deadlocks & Priority Inversion:
+     - 4 Coffman conditions (Mutual Exclusion, Hold & Wait, No Preemption, Circular
+       Wait) & how to break each in real code (e.g., lock ordering).
+     - PRIORITY INVERSION (MUST KNOW STORY + MECHANISM):
+       Low-priority task holds mutex -> High-priority task waits on mutex ->
+       Medium-priority task preempts Low-priority task -> High-priority task starved!
+       * Fix 1: Priority Inheritance Protocol (Mars Pathfinder 1997 bug!).
+       * Fix 2: Priority Ceiling Protocol.
+  4. Interrupts & ISRs (Interrupt Service Routines):
+     - Polling vs Interrupts vs DMA (Direct Memory Access -- CPU-free bulk transfer
+       from ADC/UART/SPI buffer to RAM!).
+     - Hardware interrupt flow: Peripheral asserts IRQ -> Interrupt Controller (NVIC)
+       checks priority -> CPU finishes current instruction -> pushes registers/PC to
+       stack -> jumps via Interrupt Vector Table (IVT) to ISR -> executes -> returns.
+     - GOLDEN RULES OF WRITING AN ISR:
+       * Keep it ultra-short & fast (Top-Half sets flag / pushes to ring buffer +
+         signals semaphore; Bottom-Half / deferred worker thread processes data).
+       * NEVER sleep, block, acquire a mutex, call `malloc`/`free`, or call `printf`
+         inside an ISR! (Why? Non-reentrant, unbounded latency, can deadlock CPU!).
+     - Interrupt Latency, Nested Interrupts, Reentrant vs Thread-safe functions.
+  5. General-Purpose OS (Linux) vs RTOS (FreeRTOS / VxWorks / QNX):
+     - Soft Real-Time vs Hard Real-Time (deterministic worst-case latency, NOT just
+       "fast average speed"!).
+     - RTOS Scheduling: Preemptive Priority Scheduling, Rate Monotonic Scheduling
+       (RMS -- shorter period = higher static priority), Earliest Deadline First
+       (EDF -- dynamic priority).
+  6. Memory Management (OS vs Bare-Metal Embedded):
+     - Virtual Memory, Paging, TLB, Page Faults, Thrashing, Cache Coherence.
+     - Why small MCUs often have NO MMU (only MPU - Memory Protection Unit) and run
+        directly on physical addresses!
+
+--------------------------------------------------------------------------------
+PHASE 3 (DAY 2 - FIRST HALF): EMBEDDED HARDWARE, PROTOCOLS & MODEL-BASED DESIGN
+--------------------------------------------------------------------------------
+Even as a CSE student, knowing core embedded terminology prevents blanking out if an
+EE/Embedded interviewer asks basic hardware-software interface questions.
+
+Study in this exact flow:
+  1. Computer Architecture & MCU Basics:
+     - Microprocessor (MPU: external RAM/Flash, runs Linux, e.g. Cortex-A / RPi) vs
+       Microcontroller (MCU: on-chip Flash + SRAM + peripherals, bare-metal/RTOS,
+       e.g. ARM Cortex-M / STM32).
+     - Von Neumann (shared instruction/data bus) vs Harvard Architecture (separate
+       instruction Flash & data SRAM buses -- simultaneous fetch!).
+     - RISC vs CISC, Pipelining & Hazards, CPU Cache (L1/L2, write-through vs
+       write-back, why DMA requires cache invalidation/flushing!).
+     - Memory-Mapped I/O (reading/writing peripheral control registers via fixed
+       hex addresses using `*(volatile uint32_t *)0x40020000`).
+     - Watchdog Timer (WDT): hardware timer that resets MCU if software hangs and
+       fails to "kick/pet" the watchdog periodically.
+  2. Essential Peripherals (Conceptual Level):
+     - GPIO (Input/Output, Pull-up/Pull-down, Switch Debouncing in hardware/software).
+     - Timers, Counters & PWM (Pulse Width Modulation: duty cycle, motor/actuator
+       control).
+     - ADC & DAC (Resolution: e.g. 12-bit ADC = 4096 levels; Sampling Rate; Nyquist
+       Theorem: fs > 2 * f_max; Aliasing & Anti-aliasing low-pass filter -- connect
+       directly to your EEG signals!).
+  3. The Big 4 Communication Protocols (MEMORIZE COMPARISON TABLE):
+     - UART: Asynchronous, 2 wires (TX, RX), full-duplex, point-to-point, start/stop
+       /parity bits, baud rate match required (debug console, GPS).
+     - SPI: Synchronous, 4 wires (MOSI, MISO, SCLK, CS/SS), full-duplex, fastest
+       short-board speed, 1 Master - Multiple Slaves via separate CS lines (flash,
+       high-speed sensors, displays).
+     - I2C: Synchronous, 2 wires (SDA, SCL) open-drain with pull-up resistors,
+       half-duplex, 7-bit/10-bit addressing, ACK/NACK, multi-master capable, slower
+       than SPI (IMUs, temp sensors, EEPROM).
+     - CAN Bus: Differential 2-wire (CAN_H, CAN_L), message-based (IDs, not node
+       addresses!), non-destructive bitwise arbitration (lower ID = higher priority,
+       dominant 0 beats recessive 1!), ultra noise-immune -> USED IN AUTOMOTIVE /
+       CARLA / REAL VEHICLES!
+  4. Fixed-Point vs Floating-Point Arithmetic & Numerical Precision:
+     - IEEE 754 Floating-Point basics (sign, exponent, mantissa; why `0.1 + 0.2 !=
+       0.3`; NaN, Inf, catastrophic cancellation).
+     - Fixed-Point representation (Qm.n format): representing fractional numbers
+       using pure integers on MCUs without an FPU (Hardware Floating Point Unit)
+       for speed, determinism, and lower power.
+  5. MathWorks Embedded Ecosystem (1-Hour High-Level Overview):
+     - What is Model-Based Design (MBD) & the V-Model?
+       (Requirements -> System Modeling in Simulink/Stateflow -> Simulation & Formal
+       Verification -> Automatic C/C++ Code Generation via Embedded Coder -> SIL /
+       PIL / HIL Testing -> Deployment on ECU).
+     - Know 4 tool names that match YOUR resume:
+       1) Simulink & Stateflow (block diagrams + state machines for control).
+       2) Embedded Coder (generates production MISRA-compliant C/C++ for MCUs).
+       3) Requirements Toolbox / Simulink Design Verifier / Simulink Test (temporal
+          properties & formal verification -- JUST LIKE YOUR STL + RTAMT THESIS!).
+       4) Polyspace (static code analysis & formal abstract interpretation -- JUST
+          LIKE YOUR DepAnalyzer AST STATIC ANALYZER!).
+       5) RoadRunner / Automated Driving Toolbox (integrates with CARLA!).
+
+--------------------------------------------------------------------------------
+PHASE 4 (DAY 2 - SECOND HALF): YOUR RESUME GRILL (THESIS + PROJECTS = 40% WEIGHT)
+--------------------------------------------------------------------------------
+For Dual/Masters/PhD roles, MathWorks spends 25-40 minutes dissecting your M.Tech
+thesis and projects on a virtual whiteboard! Know every block, equation, design
+choice, failure case, and embedded deployment angle.
+
+Study & Rehearse in this exact flow:
+  1. M.Tech Thesis: EEG Head-Gesture Control in CARLA using Signal Temporal Logic
+     - Draw the complete end-to-end block diagram cleanly in 60 seconds:
+       [Raw Frontal/Temporal EEG] -> [MNE Preprocessing: Bandpass/Notch filter,
+       Artifact removal, Windowing] -> [Offline: TeLEx STL Parameter Mining per
+       gesture (Left, Right, Down/Brake, Straight)] -> [Online: RTAMT STL
+       Quantitative Robustness Monitor] -> [Control Mapper] -> [CARLA Vehicle
+       Steer / Brake / Throttle].
+     - Core Questions They WILL Ask:
+       a) Why Signal Temporal Logic (STL) instead of a CNN / LSTM / Transformer?
+          -> Interpretability, auditability for safety-critical assistive driving,
+             formal temporal bounds (`G_[a,b]`, `F_[a,b]`, `U_[a,b]`), data
+             efficiency, and quantitative robustness degree rho(phi, x, t) (how
+             strongly a signal satisfies or violates the rule!).
+       b) Explain STL syntax & quantitative semantics (robustness) simply with one
+          concrete rule from your left/right gesture! Why are left and right
+          physiological mirrors across frontal/temporal channels?
+       c) How does TeLEx learn parameters (thresholds & time bounds) as an
+          optimization problem? What happens if EEG is noisy (blinks/EMG artifacts)?
+       d) How does RTAMT work online (bounded-future / past-time horizon) vs offline?
+          What is your window size, sampling frequency (Hz), and end-to-end control
+          latency in CARLA?
+       e) THE KILLER EMBEDDED QUESTION: "Suppose we take CARLA out and put this on a
+          real motorized wheelchair or vehicle ECU (say an ARM Cortex-M7 or Jetson).
+          What changes?"
+          -> Answer ready: Sampling via SPI/DRDY interrupt from ADS1299 EEG ADC ->
+             DMA circular buffer -> fixed-point / CMSIS-DSP IIR bandpass filter ->
+             deterministic C implementation of RTAMT sliding-window min/max monitor
+             (O(1) amortized monotonic wedge/deque!) -> CAN bus actuator command ->
+             Watchdog + fail-safe brake if signal saturates/disconnects!
+  2. Project 1: Mnemo (Offline Semantic Search Engine - Python, Rust, ONNX, SQLite)
+     - Why Rust + Python? Which component did you write in Rust and how did they
+       interface (PyO3 / CLI / IPC / FastAPI)?
+     - How HNSW works (multi-layer navigable small world graph, O(log N) greedy
+       routing) + how Rank-Based Hybrid Retrieval (Reciprocal Rank Fusion / RRF)
+       fused 384-D HNSW cosine similarity with SQLite FTS5 BM25 to jump recall@1
+       from 0.538 -> 0.708.
+     - ONNX Runtime: why ONNX over PyTorch in production/local? (Smaller footprint,
+       graph optimizations, operator fusion, CPU quantization INT8/FP16 -- huge
+       plus for embedded/edge AI!).
+     - Explain the "three cascading re-index gates" (e.g., mtime/size -> content
+       hash -> semantic chunk diff) that avoid redundant embedding computation.
+  3. Project 2: DepAnalyzer (Python AST Static Analysis)
+     - How in-memory wheel inspection (`zipfile` + `ast.parse`) extracts public API
+       signatures (`__all__`, classes, functions, default/keyword args) without
+       executing untrusted `setup.py` or installing packages.
+     - How you matched caller AST call-sites against API diffs to cut 31,725 raw
+       changes down to 7 real breaking findings.
+     - Limitations of static analysis in dynamic languages (aliasing, `getattr`,
+       monkey-patching, dynamic dispatch) -- shows mature compiler/tooling insight!
+  4. Project 3: Solar Wind & Space Weather Visual Analytics
+     - Resampling 16M 1-min rows -> 271k hourly records: handling sentinel fill
+       values (`9999.99`), edge cases in aggregation, deriving dynamic pressure,
+       and why HTML5 Canvas beat SVG for 60 fps rendering (DOM overhead!).
+
+--------------------------------------------------------------------------------
+PHASE 5 (DAY 3 - FULL DAY): DSA, LIVE EMBEDDED CODING & OOP FUNDAMENTALS
+--------------------------------------------------------------------------------
+MathWorks DSA is NOT Codeforces Div-1 DP! It is clean, bug-free LeetCode Easy-to-
+Medium + low-level data structure design on HackerRank CodePair.
+
+Practice coding & explaining aloud in this exact flow:
+  1. Embedded / Systems Data Structures (CODE IN C OR PYTHON, KNOW C VERSION!):
+     - Design a Circular Buffer / Ring Buffer (head, tail, count or full flag,
+       wrap-around with `% capacity` or `& (capacity - 1)` when power of 2,
+       thread-safe producer-consumer discussion!).
+     - Implement custom `memcpy` / `memmove` (handling overlapping memory regions!).
+     - Implement custom aligned `malloc` (`aligned_alloc(size, alignment)` using
+       offset storage just before returned pointer -- classic embedded interview Q!).
+     - Implement LRU Cache (HashMap + Doubly Linked List, O(1) get/put).
+  2. Top 25 MathWorks High-Frequency DSA Patterns:
+     - Bit Manipulation: Single Number, Reverse Bits, Number of 1 Bits, Power of Two,
+       Bitwise AND of Numbers Range.
+     - Linked Lists (VERY COMMON IN C): Reverse Linked List (iterative & recursive),
+       Detect & Find Cycle (Floyd's Tortoise-Hare), Merge Two Sorted Lists, Remove
+       Nth Node from End, Copy List with Random Pointer.
+     - Trees & Graphs: Binary Tree Level Order, LCA of Binary Tree, Validate BST,
+       Diameter/Max Path, Number of Islands (DFS/BFS), Course Schedule (Topological
+       Sort / Cycle Detection), Shortest Path in Grid / Rotten Oranges.
+     - Arrays, Strings & Stack/Queue: Valid Parentheses, Next Greater Element
+       (Monotonic Stack -- also connects to STL sliding window monitoring!), Maximum
+       Difference (`arr[j] - arr[i]` with `j > i`), Merge Intervals, Trapping Rain
+       Water, Search in Rotated Sorted Array, Top K Frequent Elements (Heap).
+     - Dynamic Programming (Medium basics): Climbing Stairs / House Robber, Coin
+       Change, Longest Increasing Subsequence, Unique Paths / Cherry Pickup.
+  3. OOP & Design Fundamentals (in case Tech round asks OOP):
+     - 4 Pillars: Encapsulation, Abstraction, Inheritance, Polymorphism.
+     - Compile-time vs Runtime Polymorphism (Virtual Functions, `vtable` & `vptr`
+       memory overhead -- why embedded developers care about `vtable` cost!).
+     - Shallow Copy vs Deep Copy, Constructors & Destructors order in inheritance,
+       Composition over Inheritance, SOLID principles basics.
+
+--------------------------------------------------------------------------------
+PHASE 6 (DAY 4 / FINAL 12 HOURS): PPT, GD, MANAGERIAL STAR STORIES & MOCK DRILL
+--------------------------------------------------------------------------------
+Do NOT underestimate Managerial + GD at MathWorks! Many strong coders get rejected
+in Managerial because they treat EDG like a generic SDE job or misunderstand the
+customer-support + project rotation model.
+
+Prepare in this exact flow:
+  1. Master the EDG Story ("Why MathWorks?" + "Why EDG?" + "Why Embedded Track?"):
+     - Know what EDG actually is: You start by helping real engineers/scientists
+       across automotive, aerospace, and robotics debug complex MATLAB/Simulink/
+       Embedded Coder workflows (which builds broad product mastery fast) WHILE
+       doing R&D engineering projects with product teams to find your best long-term
+       team fit.
+     - Never speak negatively about technical support! Frame it as: "I love
+       diagnosing root causes across diverse real-world engineering problems, and
+       my GATE mentoring experience showed me how much I enjoy breaking down
+       complex technical issues clearly while also building deep tools like Mnemo,
+       DepAnalyzer, and my STL-CARLA thesis."
+  2. Prepare 6 Bulletproof STAR Stories (Situation, Task, Action, Result):
+     - Story 1: Ambiguous research / technical roadblock (e.g., noisy EEG signals or
+       STL mining edge cases in your thesis & how you systematically debugged it).
+     - Story 2: Disagreement / different viewpoint with prof, collaborator, or peer
+       (data-driven resolution, humility, testing both hypotheses).
+     - Story 3: Tight deadline / juggling multiple priorities (M.Tech coursework +
+       CS661 Space Weather project + thesis + GATE mentoring).
+     - Story 4: Going beyond requirements / self-driven initiative (building
+       DepAnalyzer or Mnemo's 3-gate incremental indexer & benchmarking recall@1).
+     - Story 5: A mistake / bug you made and what process you changed afterward.
+     - Story 6: Explaining a hard technical concept to someone struggling (Topmate
+       GATE mentoring!).
+  3. Group Discussion (GD) Rules:
+     - Take notes during the Pre-Placement Talk (company core values: Rational
+       Workplace, Continuous Improvement, Integrity, Fun, Respect; products; EDG
+       structure).
+     - In GD: Don't interrupt. Build on others' points ("Adding to what X said..."),
+       bring structured engineering trade-offs, invite quieter members if natural,
+       and keep points crisp (30-45 seconds per entry).
+  4. Final 2-Hour Rapid Revision:
+     - Re-read C cheat sheet (`volatile`, `static`, pointers, bit tricks, endianness).
+     - Re-read OS/RTOS cheat sheet (Mutex vs Semaphore, ISR rules, Priority
+       Inversion, UART vs SPI vs I2C vs CAN).
+     - Rehearse 2-minute Intro + 3-minute Thesis walkthrough out loud.
+
+================================================================================
+NEXT: CHECK ALL OTHER FILES & FOLDERS IN THIS DIRECTORY FOR:
+  - Real Reddit / Quora / GFG / LeetCode / IIT MathWorks EDG Embedded Experiences
+  - Complete Question Bank (C Snippets, OS/RTOS, Protocols, DSA, System Design)
+  - Custom Thesis & Resume Grill Q&A Guide (STL + CARLA + Mnemo + DepAnalyzer)
+  - Downloaded Reference PDFs/Docs & Curated Master Links Index
+  - Managerial, GD & HR Scripts Tailored to Your Profile
+================================================================================

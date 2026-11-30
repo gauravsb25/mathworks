@@ -1,0 +1,1728 @@
+\documentclass[10pt,a4paper,oneside]{report}
+
+% ============================================================================
+% ENGINE-AGNOSTIC PREAMBLE (Compiles cleanly on pdfLaTeX, XeLaTeX, & Tectonic)
+% ============================================================================
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+\fi
+\usepackage{lmodern}
+\usepackage{microtype}
+
+\usepackage[a4paper, top=0.75in, bottom=0.8in, left=0.7in, right=0.7in, headheight=14pt]{geometry}
+\usepackage{amsmath, amssymb, mathtools}
+\usepackage{booktabs, tabularx, longtable, array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\PassOptionsToPackage{hyphens}{url}
+\usepackage[hidelinks, bookmarksnumbered=true, hypertexnames=false, pdfusetitle]{hyperref}
+\expandafter\def\expandafter\UrlBreaks\expandafter{\UrlBreaks\do\-\do\_\do\?\do\&\do\=\do\/}
+
+% ============================================================================
+% COLOR PALETTE
+% ============================================================================
+\definecolor{mwblue}{HTML}{00549F}
+\definecolor{mwred}{HTML}{C62828}
+\definecolor{mwteal}{HTML}{00695C}
+\definecolor{mwamber}{HTML}{E65100}
+\definecolor{mwslate}{HTML}{263238}
+\definecolor{codebg}{HTML}{F7F9FB}
+\definecolor{codeframe}{HTML}{CFD8DC}
+\definecolor{kwcolor}{HTML}{00549F}
+\definecolor{cmtcolor}{HTML}{546E7A}
+\definecolor{strcolor}{HTML}{2E7D32}
+
+% ============================================================================
+% TYPOGRAPHY & HEADINGS
+% ============================================================================
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlist[itemize]{topsep=2pt, itemsep=2pt, leftmargin=1.4em}
+\setlist[enumerate]{topsep=2pt, itemsep=2pt, leftmargin=1.6em}
+
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries\color{mwblue}}
+  {\filright\large\MakeUppercase{Module \thechapter}}
+  {2pt}
+  {\huge}[\vspace{4pt}\titlerule]
+\titlespacing*{\chapter}{0pt}{-12pt}{12pt}
+
+\titleformat{\section}
+  {\normalfont\Large\bfseries\color{mwslate}}{\thesection}{0.6em}{}
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\color{mwblue}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries\color{mwteal}}{\thesubsubsection}{0.5em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\textcolor{cmtcolor}{MathWorks EDG --- Embedded Study Book}}
+\fancyhead[R]{\footnotesize\textcolor{cmtcolor}{\nouppercase{\leftmark}}}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ============================================================================
+% CALLOUT BOXES (Breakable across pages)
+% ============================================================================
+\newtcolorbox{trapbox}[1][]{
+  enhanced, breakable,
+  colback=mwred!4, colframe=mwred!85!black,
+  fonttitle=\bfseries, title={Interview Trap / Critical Edge Case #1},
+  boxrule=0.7pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt
+}
+
+\newtcolorbox{keybox}[1][]{
+  enhanced, breakable,
+  colback=mwblue!4, colframe=mwblue!85!black,
+  fonttitle=\bfseries, title={Core Concept \& Must-Know Takeaway #1},
+  boxrule=0.7pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt
+}
+
+\newtcolorbox{tipbox}[1][]{
+  enhanced, breakable,
+  colback=mwteal!4, colframe=mwteal!85!black,
+  fonttitle=\bfseries, title={MathWorks Interview Pro-Tip #1},
+  boxrule=0.7pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt
+}
+
+% ============================================================================
+% CODE LISTINGS CONFIGURATION
+% ============================================================================
+\lstdefinestyle{mwcode}{
+  backgroundcolor=\color{codebg},
+  rulecolor=\color{codeframe},
+  frame=single,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\bfseries\color{kwcolor},
+  commentstyle=\itshape\color{cmtcolor},
+  stringstyle=\color{strcolor},
+  numbers=none,
+  breaklines=true,
+  breakatwhitespace=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  tabsize=4,
+  aboveskip=5pt,
+  belowskip=5pt,
+  xleftmargin=3pt,
+  xrightmargin=3pt
+}
+\lstset{style=mwcode}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\title{\textbf{\Huge MathWorks EDG --- Embedded Systems}\\[6pt]
+\Large Dual / Masters / PhD Track: Complete End-to-End Study Handbook}
+\author{All-in-One Embedded C/C++/Rust, OS/RTOS, Relevant CSE (Compilers, Cache, SQL/Math),\\
+Hardware Protocols, Model-Based Design, DSA, Complete GD Bank, Managerial \& HR}
+\date{3--4 Day High-Intensity Crash Course Edition}
+
+\begin{document}
+
+% ============================================================================
+% TITLE PAGE & TABLE OF CONTENTS
+% ============================================================================
+\begin{titlepage}
+  \centering
+  \vspace*{0.8cm}
+  {\color{mwblue}\rule{\linewidth}{2pt}}\\[0.4cm]
+  {\Huge\bfseries\color{mwslate} MathWorks --- EDG}\\[0.25cm]
+  {\LARGE\bfseries\color{mwblue} Dual / Masters / PhD --- Embedded Systems Track}\\[0.25cm]
+  {\Large Complete Self-Contained Study \& Interview Handbook}\\[0.4cm]
+  {\color{mwblue}\rule{\linewidth}{2pt}}\\[0.7cm]
+
+  \begin{tcolorbox}[colback=codebg, colframe=mwblue, width=0.94\linewidth, arc=3pt, boxrule=0.9pt]
+    \textbf{\large What This Single Volume Covers (Zero External Switching Required):}
+    \begin{enumerate}[leftmargin=1.5em, itemsep=3pt]
+      \item \textbf{Selection Process \& 4-Day Study Execution Flow:} Round mechanics, OA dual-language rule, PPT + GD elimination triggers, CodePair Technical, Managerial \& HR rounds, and shuffled slot order.
+      \item \textbf{Embedded C, Pointers, Memory \& Bitwise Bible:} Compilation \& linker stages, Flash/SRAM segments, \texttt{volatile}/\texttt{const}/\texttt{static}, pointer declarations, struct padding, endianness, 16 bitwise idioms, 15 CodePair C traps, production C code (\texttt{RingBuffer}, \texttt{memmove}, \texttt{aligned\_malloc}), C++ OOP (\texttt{vtable}/RAII) \& Rust memory safety.
+      \item \textbf{Operating Systems, Concurrency, Interrupts \& RTOS:} Process vs.\ thread, \texttt{fork()} \& CPU scheduling, mutex vs.\ semaphore, reentrancy, deadlocks \& Banker's, Priority Inversion, RMS/EDF, ISRs, paging/TLB/LRU, file-system \texttt{inode}s, and DMA + CPU cache coherence.
+      \item \textbf{Strictly Relevant CSE Topics (Compilers, CPU Cache Math, Math \& Resume-Level SQL/UDP):} Compiler passes \& \texttt{restrict}, cache address bit-splitting \& AMAT, MathWorks Linear Algebra/Probability, plus \emph{only} the 15-minute SQL/B+ Tree \& TCP-vs-UDP essentials that actually come up (zero irrelevant CN/DBA bloat).
+      \item \textbf{Embedded Hardware, Signals, Control \& Serial Protocols:} MCU vs.\ MPU, Harvard vs.\ Von Neumann, MMIO, GPIO/PWM/ADC/Watchdog, Nyquist/Aliasing, FIR/IIR, PID \& windup, IEEE-754 vs.\ Fixed-Point (\texttt{Qm.n}), UART/SPI/I2C/CAN deep dive, and 3 Firmware System Design case studies.
+      \item \textbf{MathWorks Ecosystem \& Model-Based Design (MBD):} MATLAB internals (column-major, vectorization), Simulink \& Stateflow solvers, MIL/SIL/PIL/HIL V-Model, Embedded Coder (MISRA-C), and Polyspace Static Analysis.
+      \item \textbf{Data Structures \& Live CodePair Top 20 MathWorks Problems:} Full patterns, proofs, edge cases, complexity, and clean C/Python code for MathWorks' highest-frequency tagged problems.
+      \item \textbf{PPT, Complete 10-Topic Group Discussion (GD) Bank, Managerial \& HR Playbook:} Core values, GD rules, \textbf{10 real MathWorks GD prompts with ready-to-speak points}, Managerial \& HR Q\&A frameworks.
+      \item \textbf{Final Interview-Morning Rapid Revision Cheat Sheet \& Reference URLs.}
+    \end{enumerate}
+  \end{tcolorbox}
+
+  \vfill
+  {\large\color{cmtcolor} Synthesized from Campus Placement Archives (IITs/NITs), Reddit, Quora,\\
+  GeeksforGeeks, LeetCode Discuss, and Embedded Engineering Standards}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ============================================================================
+% MODULE 1: INTERVIEW ARCHITECTURE & 4-DAY EXECUTION FLOW
+% ============================================================================
+\chapter{Selection Process \& 4-Day Execution Flow}
+
+\section{How MathWorks EDG (Embedded Systems) Evaluates Candidates}
+The \textbf{Engineering Development Group (EDG)} is MathWorks' flagship engineering and technical leadership onboarding program for Masters, Dual-Degree, and PhD graduates (operating in India out of \textbf{Hyderabad} and \textbf{Bengaluru}). Unlike web-centric SDE roles that focus almost exclusively on competitive programming, the \textbf{Embedded Systems} track tests four pillars:
+\begin{enumerate}
+  \item \textbf{Low-Level C / C++ \& Memory Determinism:} What happens at the compiler, assembly, pointer, register, and memory-segment level.
+  \item \textbf{Operating Systems, Concurrency \& Real-Time Systems:} Threads, mutexes, semaphores, interrupts (ISRs), RTOS scheduling, priority inversion, and hardware protocols.
+  \item \textbf{Clean Algorithmic Problem Solving (DSA):} Writing modular, bug-free Easy-to-Medium data structure code on HackerRank CodePair while communicating trade-offs aloud.
+  \item \textbf{EDG Collaborative \& Customer-Engineering Fit:} Communication clarity in Group Discussion (GD) and genuine alignment with EDG's hybrid workflow ($\sim 50\%$ advanced customer engineering troubleshooting + $\sim 50\%$ R\&D product team projects before transferring into a permanent development team).
+\end{enumerate}
+
+\section{Exact Round-by-Round Breakdown}
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\textwidth}{l l Y}
+\toprule
+\textbf{Stage} & \textbf{Duration} & \textbf{What Actually Happens \& Elimination Triggers} \\
+\midrule
+\textbf{0. Online Test (OA)} & 90 mins & HackerRank: Math/Prob (5--7 Qs) + CS/OS/OOP MCQs (10--12 Qs) + C/C++/Java output snippets + \textbf{2 Coding Questions} + optional Python/MATLAB bonus. \textbf{Watch out:} Many drives mandate coding Q1 and Q2 in \emph{two different languages} (e.g., Q1 in Python/Java, Q2 in C/C++). \\
+\addlinespace
+\textbf{1. PPT + GD} & 15--20 mins & \textbf{Elimination Round!} Immediately follows the Pre-Placement Talk (PPT). Groups of 6--10 discuss EDG, teamwork, or engineering readiness. \emph{Instant fail:} Ignoring PPT facts, interrupting peers, or speaking negatively about technical support. \\
+\addlinespace
+\textbf{2. Technical Round(s)} & 60--90 mins & Conducted on HackerRank CodePair + video/whiteboard. Splits across: (a) C/C++ snippet output \& bug hunting, (b) OS/RTOS/Embedded architecture \& protocols, (c) 1--2 live DSA or low-level C coding problems (e.g., Ring Buffer, Linked List, Matrix, Tree/Graph), and (d) academic research depth. \\
+\addlinespace
+\textbf{3. Managerial Round} & 30--45 mins & Engineering Manager evaluates ownership, conflict resolution, deadline prioritization, taking critical feedback, and \emph{``Why MathWorks / Why EDG / Why Industry over PhD?''} using STAR examples. \\
+\addlinespace
+\textbf{4. HR Round} & 15--25 mins & Culture alignment, long-term stability, communication skills, and Hyderabad/Bengaluru location flexibility. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{trapbox}[: Parallel Shuffled Round Order]
+On campus interview days, after the PPT and Group Discussion conclude, MathWorks schedules \textbf{Technical, Managerial, and HR rounds in parallel slots}. Your very first 1-on-1 call of the morning could be the \textbf{Managerial Round} before your Technical Round! Have your EDG narrative and behavioral frameworks ready before Round 1 starts.
+\end{trapbox}
+
+\section{Chronological 4-Day Study Roadmap (Go With the Flow)}
+Follow this exact sequence from start to finish in this book:
+\begin{itemize}
+  \item \textbf{Day 1 (First Half) --- Module 2:} Master C compilation, ELF memory layout, \texttt{volatile}/\texttt{const}/\texttt{static}, pointer declarations, struct padding, endianness, all 16 bitwise operations, the 15 CodePair C traps, low-level C implementations (\texttt{RingBuffer}, \texttt{memmove}, \texttt{aligned\_malloc}), and C++ OOP / Rust memory concepts.
+  \item \textbf{Day 1 (Second Half) --- Module 3 \& Module 4:} Master Operating Systems (Process/Thread, \texttt{fork()}, CPU scheduling, Mutex/Semaphore, Reentrancy, Deadlocks, RTOS Priority Inversion, RMS/EDF, ISRs, Paging/TLB/LRU, DMA cache) PLUS strictly relevant CSE fundamentals (Compiler passes, CPU Cache bit-math, Linear Algebra/Probability, and a 15-min skim of SQL/B+ Trees \& TCP-vs-UDP).
+  \item \textbf{Day 2 (First Half) --- Module 5 \& Module 6:} Master MCU architecture, MMIO, GPIO/PWM/ADC/Watchdog, Nyquist/Aliasing, FIR/IIR, PID control, Fixed-Point \texttt{Qm.n} vs.\ IEEE-754, UART/SPI/I2C/CAN protocols, Firmware System Design scenarios, plus the MathWorks Model-Based Design ecosystem (MATLAB, Simulink, Stateflow, Embedded Coder, Polyspace).
+  \item \textbf{Day 2 (Second Half):} Review your personal academic projects separately, connecting them to real-time latency, memory bounds, filtering, and Model-Based Design.
+  \item \textbf{Day 3 (Full Day) --- Module 7:} Code and dry-run aloud the Top 20 MathWorks DSA \& CodePair problems (Matrices, Linked Lists, Monotonic Stacks, Trees/Graphs, Heaps, Binary Search, DP, LRU Cache).
+  \item \textbf{Day 4 / Final Hours --- Module 8 \& Module 9:} Rehearse PPT notes, all 10 MathWorks Group Discussion (GD) topics \& templates, Managerial situational \& STAR frameworks, HR Q\&A, and Module 9's Rapid Cheat Sheet.
+\end{itemize}
+
+% ============================================================================
+% MODULE 2: EMBEDDED C, MEMORY, BITWISE & OOP/RUST COMPARISON
+% ============================================================================
+\chapter{Embedded C, Memory, Bitwise \& Snippets}
+
+\section{The C Compilation Pipeline \& Bare-Metal Boot Flow}
+
+\subsection{Four Stages of Building a C Program (\texttt{gcc -save-temps main.c})}
+\begin{enumerate}
+  \item \textbf{Preprocessor (\texttt{cpp}: \texttt{.c} $\rightarrow$ \texttt{.i}):} Pure text substitution. Expands \texttt{\#include} headers, substitutes \texttt{\#define} macros, evaluates conditional compilation (\texttt{\#ifdef}, \texttt{\#ifndef}), and strips comments. \emph{Zero C syntax or type checking occurs here.}
+  \item \textbf{Compiler (\texttt{cc1}: \texttt{.i} $\rightarrow$ \texttt{.s}):} Lexical/syntax/semantic analysis, builds AST/IR, enforces type checking, runs optimizer (\texttt{-O0}, \texttt{-O2}, \texttt{-Os} for code size on MCUs), and emits target \textbf{Assembly} (\texttt{.s}).
+  \item \textbf{Assembler (\texttt{as}: \texttt{.s} $\rightarrow$ \texttt{.o}):} Translates assembly instructions into machine-code object files (\texttt{.o} / ELF relocatable) partitioned into sections (\texttt{.text}, \texttt{.rodata}, \texttt{.data}, \texttt{.bss}) with a symbol table of exported and unresolved symbols.
+  \item \textbf{Linker (\texttt{ld}: \texttt{*.o + *.a} $\rightarrow$ \texttt{.elf}):} Resolves external symbol references across translation units, performs relocation using a \textbf{Linker Script (\texttt{.ld})} that maps sections to physical Flash and SRAM address ranges, and produces the final executable.
+\end{enumerate}
+
+\begin{itemize}
+  \item \textbf{Header Guards:} Prevent duplicate type/struct redefinition errors when header \texttt{A.h} is included indirectly twice within the same \texttt{.c} translation unit:
+\begin{lstlisting}[language=C]
+#ifndef SENSOR_DRIVER_H
+#define SENSOR_DRIVER_H
+/* declarations (NEVER non-inline definitions!) go here */
+#endif /* SENSOR_DRIVER_H */
+\end{lstlisting}
+  \item \textbf{Static Linking (\texttt{.a}) vs.\ Dynamic Linking (\texttt{.so} / \texttt{.dll}):} Static linking copies library machine code directly into the final binary at link time (larger binary, deterministic, zero OS loader dependency --- standard in bare-metal/RTOS firmware). Dynamic linking resolves shared libraries at load/run time via PLT/GOT (smaller disk/RAM footprint across Linux processes, easy security patching).
+\end{itemize}
+
+\subsection{Memory Layout of a C Process / Microcontroller Firmware}
+\begin{lstlisting}
+High Memory  +-------------------------------------------------------+
+             | STACK (Grows DOWNWARD v)                              |
+             | - Local automatic variables, function parameters      |
+             | - Saved return address (LR/PC) & frame pointers       |
+             | - Deterministic O(1) LIFO; fixed bound -> Overflow!   |
+             +-------------------------------------------------------+
+             |               (Free SRAM / Virtual Gap)               |
+             +-------------------------------------------------------+
+             | HEAP  (Grows UPWARD ^)                                |
+             | - Dynamic allocation: malloc(), calloc(), realloc()   |
+             | - Non-deterministic latency, heap fragmentation, leaks|
+             +-------------------------------------------------------+
+             | .bss  (Block Started by Symbol - Uninitialized RAM)   |
+             | - Uninitialized or zero-init global & static vars     |
+             | - Occupies ZERO bytes in Flash! Zeroed at startup.    |
+             +-------------------------------------------------------+
+             | .data (Initialized Read-Write RAM)                    |
+             | - Non-zero initialized global & static variables      |
+             | - Initial values stored in Flash, copied to SRAM boot!|
+             +-------------------------------------------------------+
+Low Memory   | .text & .rodata (Read-Only Non-Volatile Flash / Code) |
+             | - Machine instructions, Interrupt Vector Table (IVT), |
+             | - const globals, string literals ("Hello")            |
+             +-------------------------------------------------------+
+\end{lstlisting}
+
+\begin{keybox}[: What Happens \emph{Before} \texttt{main()} Runs on an MCU?]
+On power-on reset, the CPU fetches the initial Stack Pointer (\texttt{MSP}) from address \texttt{0x00000000} (or vector base) and jumps to \texttt{Reset\_Handler} at \texttt{0x00000004}:
+\begin{enumerate}
+  \item Configures system clocks / PLL and FPU coprocessor bits (if present).
+  \item Copies initial values of \textbf{\texttt{.data}} from non-volatile \textbf{Flash} into volatile \textbf{SRAM}.
+  \item Zero-fills the entire \textbf{\texttt{.bss}} region in SRAM (\texttt{memset} to \texttt{0}).
+  \item Calls C++ global static constructors (\texttt{\_\_libc\_init\_array}), if applicable, and finally invokes \texttt{main()}.
+\end{enumerate}
+Also note why \textbf{\texttt{malloc}/\texttt{free} are forbidden in safety-critical embedded loops (MISRA-C)}: (1) unbounded worst-case search time over free-lists breaks hard real-time deadlines, (2) external heap fragmentation causes allocation failure after days of uptime even when total free bytes look sufficient, and (3) standard heap allocators are not ISR-safe. Firmware pre-allocates static arrays or fixed-block memory pools at startup!
+\end{keybox}
+
+\section{Storage Classes \& Type Qualifiers (\texttt{volatile}, \texttt{const}, \texttt{static}, \texttt{extern})}
+
+\subsection{The \texttt{volatile} Keyword (100\% Guaranteed Embedded Question)}
+\texttt{volatile} instructs the C compiler that an object's value \textbf{can change asynchronously outside the visible execution path of the current C thread}. Therefore, the compiler must \textbf{never}:
+\begin{itemize}
+  \item Cache the variable inside a CPU general-purpose register across reads,
+  \item Optimize away seemingly redundant consecutive reads or writes, or
+  \item Reorder \texttt{volatile} reads/writes relative to other \texttt{volatile} operations.
+\end{itemize}
+
+\textbf{Three Mandatory Use Cases for \texttt{volatile}:}
+\begin{enumerate}
+  \item \textbf{Memory-Mapped Peripheral Registers (MMIO):} Hardware status/data registers updated directly by silicon peripherals (UART RX register, ADC conversion-complete bit, GPIO input port).
+  \item \textbf{Globals Shared Between an ISR and Main Thread:} Flags or indices updated inside an Interrupt Service Routine and polled in \texttt{main()}.
+  \item \textbf{\texttt{setjmp}/\texttt{longjmp} Local Variables:} Locals modified between \texttt{setjmp} and \texttt{longjmp}.
+\end{enumerate}
+
+\begin{lstlisting}[language=C]
+/* CLASSIC BUG WITHOUT volatile (Fails under gcc -O2!): */
+bool rx_done = false;          /* BUG! Must be: volatile bool rx_done = false; */
+
+void DMA_IRQHandler(void) {
+    rx_done = true;            /* Hardware IRQ sets flag asynchronously */
+}
+
+void wait_for_packet(void) {
+    while (!rx_done) {
+        /* Under -O2, compiler sees rx_done is never modified inside loop body!
+         * It hoists the load out of the loop (reads RAM once into register R0)
+         * and checks R0 forever -> INFINITE HANG even after IRQ fires! */
+    }
+}
+\end{lstlisting}
+
+\begin{trapbox}[: Does \texttt{volatile} Make Code Thread-Safe or Atomic?]
+\textbf{NO!} \texttt{volatile} only prevents \emph{compiler register caching}. It does \textbf{not} provide atomicity (e.g., \texttt{volatile\_counter++} is still a non-atomic Read-Modify-Write sequence of 3 instructions: \texttt{LDR}, \texttt{ADD}, \texttt{STR} that races across threads/ISRs!) and does \textbf{not} emit hardware CPU memory barriers (\texttt{DMB}) against out-of-order execution or multi-core L1 cache incoherence. For multi-thread synchronization, use C11 atomics (\texttt{stdatomic.h}), mutexes, or critical sections (disabling IRQs briefly).
+\end{trapbox}
+
+\subsection{Can a Variable Be Both \texttt{const} and \texttt{volatile}?}
+\textbf{Yes!} This is one of MathWorks' favorite embedded C questions:
+\begin{itemize}
+  \item \textbf{Real-World Example:} A \textbf{read-only 32-bit hardware status or timer count register} at physical address \texttt{0x4002C000}.
+  \item \texttt{const} prevents \emph{software} from accidentally writing to the read-only hardware register (catches bug at compile time).
+  \item \texttt{volatile} forces the compiler to issue a fresh physical memory read instruction every single time because \emph{external hardware} mutates the register behind the CPU's back.
+\end{itemize}
+\begin{lstlisting}[language=C]
+/* Read strictly right-to-left:
+ * pStatus is a const pointer (* const) to a const volatile uint32_t */
+const volatile uint32_t * const pStatus = (const volatile uint32_t *)0x4002C000U;
+\end{lstlisting}
+
+\subsection{Storage Classes Summary (\texttt{static}, \texttt{extern}, \texttt{auto}, \texttt{register})}
+\begin{table}[h!]
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{l l p{2.1cm} p{2.5cm} Y}
+\toprule
+\textbf{Keyword} & \textbf{Where Placed} & \textbf{Segment} & \textbf{Lifetime} & \textbf{Scope / Linkage Meaning} \\
+\midrule
+\texttt{auto} (default) & Inside function & Stack / Reg & Function call & Block-local; garbage value until initialized. \\
+\texttt{register} & Inside function & CPU Reg / Stack & Function call & Hint for hot loop var; \textbf{cannot apply \texttt{\&} (address-of)} in C! \\
+\texttt{static} (local) & Inside function & \texttt{.data} / \texttt{.bss} & Entire run & Block-local scope, \textbf{retains state across calls} (makes function non-reentrant if mutated!). \\
+\texttt{static} (file) & Global / Function & \texttt{.data/.bss/.text} & Entire run & \textbf{Internal linkage}: private to current \texttt{.c} file (C module encapsulation; hides symbol from linker). \\
+\texttt{extern} & Header / File & Defined elsewhere & Entire run & \textbf{External linkage}: declares existence/type without allocating storage; resolved by linker. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Complete Pointer Mastery}
+
+\subsection{Reading Complex Pointer Declarations (Right-to-Left / Spiral Rule)}
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\textwidth}{l Y c c}
+\toprule
+\textbf{Declaration} & \textbf{Plain English Meaning} & \textbf{Mutate \texttt{*p}?} & \textbf{Reassign \texttt{p}?} \\
+\midrule
+\texttt{int *p;} & Pointer to mutable \texttt{int} & Yes & Yes \\
+\texttt{const int *p;} \emph{(or \texttt{int const *p;})} & Pointer to \textbf{constant \texttt{int}} & \textbf{No} & Yes \\
+\texttt{int * const p = \&x;} & \textbf{Constant pointer} to mutable \texttt{int} & Yes & \textbf{No} \\
+\texttt{const int * const p = \&x;} & \textbf{Constant pointer} to \textbf{constant \texttt{int}} & \textbf{No} & \textbf{No} \\
+\texttt{int *arr[10];} & \textbf{Array of 10 pointers} to \texttt{int} (\texttt{[] } binds tighter than \texttt{*}) & --- & --- \\
+\texttt{int (*ptr)[10];} & \textbf{Single pointer} to an array of 10 \texttt{int}s & --- & --- \\
+\texttt{int (*fn)(int, float);} & \textbf{Function pointer} taking \texttt{(int, float)}, returning \texttt{int} & --- & --- \\
+\texttt{void (*ivt[32])(void);} & \textbf{Array of 32 ISR function pointers} (Interrupt Vector Table!) & --- & --- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Pointer Hazards \& Dynamic Allocation Nuances}
+\begin{itemize}
+  \item \textbf{Wild Pointer:} Uninitialized pointer (\texttt{int *p; *p = 5;}) containing random stack garbage $\rightarrow$ immediate undefined behavior / crash.
+  \item \textbf{Dangling Pointer:} Points to memory already deallocated (\texttt{free(p)} without setting \texttt{p = NULL}, or returning the address of a local stack variable after function return).
+  \item \textbf{\texttt{void *} (Generic Pointer):} Holds any data address (\texttt{malloc} return type), \textbf{cannot be dereferenced directly} without casting, and \textbf{pointer arithmetic on \texttt{void *} is illegal in standard ISO C} (GCC treats it as 1-byte \texttt{char *} extension, which fails strict compilers!).
+  \item \textbf{\texttt{malloc(n)} vs.\ \texttt{calloc(count, size)} vs.\ \texttt{realloc(ptr, new\_size)}:}
+    \begin{itemize}
+      \item \texttt{malloc}: Allocates \texttt{n} uninitialized bytes (contains indeterminate garbage).
+      \item \texttt{calloc}: Allocates \texttt{count * size} bytes (checks multiplication overflow in modern libc) and \textbf{zero-initializes} all bytes.
+      \item \texttt{realloc}: Resizes block (in-place or allocates new + copies + frees old). \textbf{Trap:} If \texttt{realloc} fails and returns \texttt{NULL}, the \emph{original block is NOT freed}! Writing \texttt{p = realloc(p, sz);} leaks the original block on failure; always assign to a temporary \texttt{tmp} pointer first!
+      \item \texttt{realloc(NULL, sz)} behaves like \texttt{malloc(sz)}; \texttt{free(NULL)} is guaranteed by ISO C to be a safe no-op.
+    \end{itemize}
+\end{itemize}
+
+\section{Structs, Unions, Bit-Fields, Padding \& Endianness}
+
+\subsection{Structure Alignment \& Padding (\texttt{sizeof} Calculation Rules)}
+Modern 32-bit/64-bit CPUs require primitive types of size $k$ bytes to sit at memory addresses divisible by $k$ (\textbf{natural alignment}), and the total \texttt{sizeof(struct)} is padded to a multiple of the \textbf{largest member's alignment} so arrays of structs stay aligned.
+
+\begin{lstlisting}[language=C]
+/* Assume LP64 (64-bit Linux) or ILP32 (32-bit ARM): sizeof(int)=4, sizeof(short)=2, sizeof(char)=1 */
+struct Inefficient {
+    char  a;   /* Offset 0 (1 byte) + 3 bytes padding so b aligns to multiple of 4 */
+    int   b;   /* Offset 4..7 (4 bytes) */
+    char  c;   /* Offset 8 (1 byte) + 1 byte padding so d aligns to multiple of 2 */
+    short d;   /* Offset 10..11 (2 bytes). Max align = 4 -> 12 is multiple of 4 */
+};             /* sizeof(struct Inefficient) == 12 bytes */
+
+struct Worse {
+    char a;    /* Offset 0 (1B) + 3B pad */
+    int  b;    /* Offset 4..7 (4B) */
+    char c;    /* Offset 8 (1B) + 3B tail pad (total must be multiple of 4!) */
+};             /* sizeof(struct Worse) == 12 bytes (50% wasted!) */
+
+struct Optimal {
+    int  b;    /* Offset 0..3 (4B) -- ALWAYS order members LARGEST to SMALLEST! */
+    char a;    /* Offset 4 (1B) */
+    char c;    /* Offset 5 (1B) + 2B tail pad */
+};             /* sizeof(struct Optimal) == 8 bytes (Saves 33% SRAM!) */
+\end{lstlisting}
+
+\begin{trapbox}[: When \texttt{\#pragma pack(1)} / \texttt{\_\_attribute\_\_((packed))} Causes a Hardware Crash!]
+Packing eliminates padding bytes (crucial when overlaying a struct onto raw CAN/UART/Ethernet packet bytes). However, taking a regular pointer to a misaligned member inside a packed struct (e.g., \texttt{int *p = \&packed\_pkt.b;} at odd address \texttt{0x20000001}) and dereferencing it causes a \textbf{BusFault / UsageFault} on strict-alignment CPUs like ARM Cortex-M0 or multi-cycle bus penalties on Cortex-M4! Safe serialization uses explicit byte-shifting or \texttt{memcpy} into aligned variables.
+\end{trapbox}
+
+\subsection{\texttt{struct} vs.\ \texttt{union} \& Endianness}
+In a \textbf{\texttt{union}}, all members start at \textbf{offset 0} and share the exact same memory region (\texttt{sizeof(union)} = size of largest member, padded to max alignment). Used in embedded C for type-punning hardware register bit-fields or tagged variant messages.
+
+\textbf{Memory Storage of \texttt{uint32\_t x = 0x12345678U} Starting at Base Address \texttt{0x1000}:}
+\begin{itemize}
+  \item \textbf{Little-Endian (x86, x86-64, ARM Cortex default, RISC-V):} \textbf{L}east Significant Byte (\texttt{0x78}) at \textbf{L}owest address:
+        \texttt{[0x1000]=0x78, [0x1001]=0x56, [0x1002]=0x34, [0x1003]=0x12}.
+  \item \textbf{Big-Endian (TCP/IP Network Byte Order, PowerPC/Motorola):} Most Significant Byte (\texttt{0x12}) at Lowest address:
+        \texttt{[0x1000]=0x12, [0x1001]=0x34, [0x1002]=0x56, [0x1003]=0x78}.
+\end{itemize}
+
+\begin{lstlisting}[language=C]
+#include <stdint.h>
+#include <stdbool.h>
+
+/* Check Endianness at Runtime */
+bool is_little_endian(void) {
+    uint32_t val = 0x00000001U;
+    return (*(const uint8_t *)&val) == 1U;
+}
+
+/* Convert 32-bit Big-Endian <-> Little-Endian in O(1) */
+static inline uint32_t bswap32(uint32_t v) {
+    return ((v & 0x000000FFU) << 24) |
+           ((v & 0x0000FF00U) << 8)  |
+           ((v & 0x00FF0000U) >> 8)  |
+           ((v & 0xFF000000U) >> 24);
+}
+\end{lstlisting}
+
+\section{Complete Bit Manipulation Encyclopedia}
+\begin{trapbox}[: Never Shift Signed \texttt{1} Into Bit 31!]
+In ISO C, \texttt{1 << 31} performs left-shift on a signed 32-bit \texttt{int}, overflowing into the sign bit --- \textbf{Undefined Behavior}! Similarly, right-shifting a negative signed integer (\texttt{-4 >> 1}) is implementation-defined (arithmetic shift, sign-extending \texttt{1}s). \textbf{Always use unsigned types (\texttt{uint32\_t}) and unsigned literals (\texttt{1U << k}) for bitwise code!}
+\end{trapbox}
+
+\begin{lstlisting}[language=C]
+#include <stdint.h>
+#include <stdbool.h>
+
+/* 1-4. Single-bit Register Operations (0-indexed bit k) */
+#define BIT_SET(reg, k)        ((reg) |=  (1U << (k)))
+#define BIT_CLEAR(reg, k)      ((reg) &= ~(1U << (k)))
+#define BIT_TOGGLE(reg, k)     ((reg) ^=  (1U << (k)))
+#define BIT_CHECK(reg, k)      (((reg) >> (k)) & 1U)
+
+/* 5. Modify bit k to bitval (0 or 1) without branching */
+static inline uint32_t modify_bit(uint32_t x, unsigned k, unsigned bitval) {
+    return (x & ~(1U << k)) | ((bitval & 1U) << k);
+}
+
+/* 6. Extract bit-field [high:low] inclusive (safe even when width == 32) */
+static inline uint32_t extract_bits(uint32_t x, unsigned high, unsigned low) {
+    unsigned width = high - low + 1U;
+    uint32_t mask = (width >= 32U) ? 0xFFFFFFFFU : ((1U << width) - 1U);
+    return (x >> low) & mask;
+}
+
+/* 7. Replace bit-field [high:low] in reg with new_val */
+static inline uint32_t insert_bits(uint32_t reg, unsigned high, unsigned low, uint32_t val) {
+    unsigned width = high - low + 1U;
+    uint32_t mask = ((width >= 32U) ? 0xFFFFFFFFU : ((1U << width) - 1U)) << low;
+    return (reg & ~mask) | ((val << low) & mask);
+}
+
+/* 8. Check if x is an exact Power of 2 */
+static inline bool is_power_of_two(uint32_t x) {
+    return (x != 0U) && ((x & (x - 1U)) == 0U);
+}
+
+/* 9. Count Set Bits (Popcount) - Brian Kernighan's O(number_of_1_bits) Loop */
+int count_set_bits(uint32_t x) {
+    int cnt = 0;
+    while (x != 0U) {
+        x &= (x - 1U);  /* Clears the lowest set 1-bit in each iteration! */
+        cnt++;
+    }
+    return cnt;
+}
+
+/* 10. Isolate lowest set 1-bit:  x & (~x + 1U)   [two's complement -x] */
+/* 11. Clear lowest set 1-bit:    x & (x - 1U)                          */
+
+/* 12. Swap all Odd and Even bits in 32-bit integer in O(1) */
+uint32_t swap_odd_even_bits(uint32_t x) {
+    return ((x & 0xAAAAAAAAU) >> 1) | ((x & 0x55555555U) << 1);
+}
+
+/* 13. Reverse all 32 bits in O(1) parallel divide-and-conquer */
+uint32_t reverse_bits_fast(uint32_t x) {
+    x = ((x >> 1)  & 0x55555555U) | ((x & 0x55555555U) << 1);
+    x = ((x >> 2)  & 0x33333333U) | ((x & 0x33333333U) << 2);
+    x = ((x >> 4)  & 0x0F0F0F0FU) | ((x & 0x0F0F0F0FU) << 4);
+    x = ((x >> 8)  & 0x00FF00FFU) | ((x & 0x00FF00FFU) << 8);
+    return (x >> 16) | (x << 16);
+}
+
+/* 14. Add two integers without + or - operators (Full-Adder carry propagation) */
+uint32_t bitwise_add(uint32_t a, uint32_t b) {
+    while (b != 0U) {
+        uint32_t carry = (a & b) << 1;
+        a = a ^ b;
+        b = carry;
+    }
+    return a;
+}
+
+/* 15. Check if two signed integers have opposite signs:  ((x ^ y) < 0) */
+/* 16. Align address/size UP to power-of-2 boundary A:   (x + (A - 1)) & ~(A - 1) */
+\end{lstlisting}
+
+\section{15 Classic MathWorks CodePair C Bug \& Output Snippets}
+Study every single snippet below --- interviewers paste exact variations of these and ask: \emph{``Does it compile? What does it print? Where is the bug? Fix it.''}
+
+\begin{enumerate}[leftmargin=1.5em, itemsep=6pt]
+  \item \textbf{Macro Precedence \& Multiple Evaluation Trap:}
+\begin{lstlisting}[language=C]
+#define SQR(x) x * x
+printf("%d\n", SQR(3 + 2));   /* Prints 11 (3 + 2 * 3 + 2), NOT 25! */
+#define SQR2(x) ((x) * (x))
+int i = 3;
+int y = SQR2(i++);            /* UNDEFINED BEHAVIOR: ((i++) * (i++))! */
+/* Fix: Use `static inline int sqr(int x) { return x * x; }`! */
+\end{lstlisting}
+
+  \item \textbf{Multi-Statement Macro \texttt{if/else} Trap (\texttt{do \{ ... \} while(0)} Idiom):}
+\begin{lstlisting}[language=C]
+#define LOG_AND_RESET(x)  log_err(x); x = 0;
+if (err)
+    LOG_AND_RESET(x);         /* BUG! `x = 0;` executes UNCONDITIONALLY outside `if`! */
+/* Fix: #define LOG_AND_RESET(x) do { log_err(x); (x) = 0; } while (0) */
+\end{lstlisting}
+
+  \item \textbf{Signed vs.\ Unsigned Integer Promotion Disaster:}
+\begin{lstlisting}[language=C]
+int a = -1;
+unsigned int b = 1U;
+if (a < b) printf("Less"); else printf("Greater!");
+/* Prints "Greater!" -> `a` converts to unsigned 0xFFFFFFFFU (4,294,967,295U) > 1U! */
+\end{lstlisting}
+
+  \item \textbf{Unsigned Countdown Infinite Loop:}
+\begin{lstlisting}[language=C]
+for (size_t i = 5; i >= 0; i--) { /* INFINITE LOOP! 0U - 1U wraps to SIZE_MAX >= 0! */ }
+/* Fix: `for (size_t i = 6; i-- > 0; )` */
+\end{lstlisting}
+
+  \item \textbf{String Literal Read-Only \texttt{.rodata} Crash:}
+\begin{lstlisting}[language=C]
+char *p = "Simulink";   /* Points to read-only Flash/.rodata! p[0] = 's' -> SEGFAULT! */
+char a[] = "Simulink";  /* Copies 9 bytes onto writable Stack! a[0] = 's' -> VALID! */
+\end{lstlisting}
+
+  \item \textbf{Returning Stack Pointer (Dangling Pointer):}
+\begin{lstlisting}[language=C]
+int* bad_create(int v) {
+    int local = v;
+    return &local;      /* BUG! Stack frame popped on return; caller reads corrupted memory! */
+}
+\end{lstlisting}
+
+  \item \textbf{Array Decay in Function Parameter (\texttt{sizeof} Trap):}
+\begin{lstlisting}[language=C]
+void fn(int arr[100]) {
+    printf("%zu\n", sizeof(arr)); /* Prints 8 (on 64-bit) or 4 (on 32-bit), NOT 400! */
+} /* Array parameter decays to `int *arr`! Always pass explicit `(const int *arr, size_t len)`. */
+\end{lstlisting}
+
+  \item \textbf{\texttt{arr + 1} vs.\ \texttt{\&arr + 1} Pointer Stepping:}
+\begin{lstlisting}[language=C]
+int arr[5] = {10, 20, 30, 40, 50};
+int *p = (int *)(&arr + 1);       /* `&arr` has type `int (*)[5]`, so +1 jumps 5*sizeof(int)! */
+printf("%d %d\n", *(arr + 1), *(p - 1)); /* Prints: 20 50 */
+\end{lstlisting}
+
+  \item \textbf{Unevaluated Expression Inside \texttt{sizeof}:}
+\begin{lstlisting}[language=C]
+int x = 10;
+size_t s = sizeof(++x);           /* Evaluated at compile time (except VLAs); ++x NEVER runs! */
+printf("%d\n", x);                /* Prints: 10 */
+\end{lstlisting}
+
+  \item \textbf{Signed 1-Bit Struct Bit-Field Trap:}
+\begin{lstlisting}[language=C]
+struct Reg { int flag : 1; };     /* 1-bit two's complement holds {0, -1}, NEVER +1! */
+struct Reg r = {1};
+if (r.flag == 1) { /* NEVER TRUE! r.flag is -1! Always use `unsigned int flag : 1;` */ }
+\end{lstlisting}
+
+  \item \textbf{Pass-by-Value Pointer Allocation Bug (Need Double Pointer \texttt{int **}):}
+\begin{lstlisting}[language=C]
+void alloc_bad(int *p)  { p = malloc(sizeof(int)); }    /* Modifies local copy of pointer -> LEAK! */
+void alloc_ok (int **p) { *p = malloc(sizeof(int)); }   /* Correctly updates caller's pointer! */
+\end{lstlisting}
+
+  \item \textbf{Pre/Post Increment \& Operator Precedence (\texttt{*p++} vs.\ \texttt{(*p)++}):}
+\begin{lstlisting}[language=C]
+int a[2] = {10, 20}; int *p = a;
+int v = *p++;   /* Postfix ++ binds tighter than *: returns old *p (10), advances p to &a[1]! */
+\end{lstlisting}
+
+  \item \textbf{Static Local Variable Persistence Across Recursive / Repeated Calls:}
+\begin{lstlisting}[language=C]
+int tick(void) { static int c = 0; return ++c; } /* Initialized ONCE at load; prints 1, 2, 3... */
+\end{lstlisting}
+
+  \item \textbf{Floating-Point Exact Equality Failure:}
+\begin{lstlisting}[language=C]
+double x = 0.1 + 0.2;
+if (x == 0.3) { /* FALSE! x is 0.3000000000000000444... Use fabs(x - 0.3) < 1e-9 */ }
+\end{lstlisting}
+
+  \item \textbf{Missing \texttt{strncpy} Null-Termination Bug:}
+\begin{lstlisting}[language=C]
+char dst[4];
+strncpy(dst, "MathWorks", sizeof(dst)); /* Writes 'M','a','t','h' with NO '\0'! */
+dst[sizeof(dst) - 1] = '\0';            /* Mandatory manual null-termination (or use snprintf)! */
+\end{lstlisting}
+\end{enumerate}
+
+\section{Must-Know Low-Level Production C Implementations}
+
+\subsection{1. Lock-Free ISR-Safe Ring Buffer (Circular Queue)}
+Single-Producer (ISR) / Single-Consumer (Main Loop) circular buffer. Power-of-2 capacity replaces costly modulo division (\texttt{\%}) with single-cycle bitwise AND (\texttt{\& (CAP - 1U)}):
+\begin{lstlisting}[language=C]
+#include <stdint.h>
+#include <stdbool.h>
+
+#define RB_CAP 64U  /* MUST be a power of 2: (RB_CAP & (RB_CAP - 1U)) == 0 */
+
+typedef struct {
+    uint8_t buf[RB_CAP];
+    volatile uint32_t head; /* Modified ONLY by Producer (e.g., UART/SPI ISR) */
+    volatile uint32_t tail; /* Modified ONLY by Consumer (e.g., worker task)  */
+} RingBuf;
+
+void rb_init(RingBuf *rb) { rb->head = 0U; rb->tail = 0U; }
+bool rb_empty(const RingBuf *rb) { return rb->head == rb->tail; }
+bool rb_full(const RingBuf *rb)  { return ((rb->head + 1U) & (RB_CAP - 1U)) == rb->tail; }
+
+bool rb_push(RingBuf *rb, uint8_t byte) {
+    uint32_t next = (rb->head + 1U) & (RB_CAP - 1U);
+    if (next == rb->tail) return false; /* Buffer full (1 slot intentionally kept empty) */
+    rb->buf[rb->head] = byte;
+    /* Note: On multi-core / weakly-ordered ARM, insert __DMB() memory barrier here! */
+    rb->head = next;
+    return true;
+}
+
+bool rb_pop(RingBuf *rb, uint8_t *out) {
+    if (rb->head == rb->tail) return false; /* Buffer empty */
+    *out = rb->buf[rb->tail];
+    rb->tail = (rb->tail + 1U) & (RB_CAP - 1U);
+    return true;
+}
+\end{lstlisting}
+\emph{Follow-up Question:} ``How do you use all \texttt{RB\_CAP} slots without wasting 1 slot?''\\
+\emph{Answer:} Either maintain a third counter \texttt{count} (requires disabling IRQs / mutex because both producer and consumer mutate \texttt{count}!), OR let unsigned \texttt{head} and \texttt{tail} increment freely without masking until indexing \texttt{buf[head \& (RB\_CAP - 1U)]}: then empty is \texttt{head == tail} and full is \texttt{(head - tail) == RB\_CAP}!
+
+\subsection{2. Overlap-Safe \texttt{memmove} vs.\ \texttt{memcpy}}
+\texttt{memcpy} invokes Undefined Behavior if \texttt{[src, src+n)} and \texttt{[dest, dest+n)} overlap. \texttt{memmove} handles overlap safely by copying \textbf{backward} whenever \texttt{dest > src \&\& dest < src + n}:
+\begin{lstlisting}[language=C]
+#include <stddef.h>
+#include <stdint.h>
+
+void *my_memmove(void *dest, const void *src, size_t n) {
+    uint8_t *d = (uint8_t *)dest;
+    const uint8_t *s = (const uint8_t *)src;
+    if (d == s || n == 0) return dest;
+
+    if (d > s && d < s + n) {
+        for (size_t i = n; i > 0; i--) d[i - 1] = s[i - 1]; /* Copy backward */
+    } else {
+        for (size_t i = 0; i < n; i++) d[i] = s[i];         /* Copy forward  */
+    }
+    return dest;
+}
+\end{lstlisting}
+
+\subsection{3. Custom \texttt{aligned\_malloc} \& \texttt{aligned\_free} (For DMA / Cache-Line Buffers)}
+\begin{lstlisting}[language=C]
+#include <stdlib.h>
+#include <stdint.h>
+
+/* alignment must be a power of 2 (e.g., 16, 32, 64 bytes) */
+void *aligned_malloc(size_t size, size_t alignment) {
+    if (alignment == 0 || (alignment & (alignment - 1)) != 0) return NULL;
+    size_t extra = (alignment - 1) + sizeof(void *);
+    void *raw = malloc(size + extra);
+    if (!raw) return NULL;
+
+    uintptr_t aligned = ((uintptr_t)raw + extra) & ~(uintptr_t)(alignment - 1);
+    ((void **)aligned)[-1] = raw; /* Stash original raw pointer immediately before aligned! */
+    return (void *)aligned;
+}
+
+void aligned_free(void *aligned_ptr) {
+    if (aligned_ptr) free(((void **)aligned_ptr)[-1]);
+}
+\end{lstlisting}
+
+\section{OOP Internals (C++/Java) \& Rust vs.\ Embedded C}
+Because MathWorks builds core toolchains in C++ and modern systems engineers also discuss Rust, know these foundational internals cold:
+
+\subsection{OOP Mechanics Under the Hood}
+\begin{itemize}
+  \item \textbf{Four Pillars:} \emph{Encapsulation} (bundling state + methods with access control), \emph{Abstraction} (exposing clean interfaces while hiding implementation details), \emph{Inheritance} (\emph{is-a} hierarchy reusing base behavior), \emph{Polymorphism} (unified interface invoking type-specific behavior).
+  \item \textbf{Composition over Inheritance:} Prefer \emph{has-a} member composition over deep inheritance hierarchies to reduce tight coupling and fragile base-class bugs.
+  \item \textbf{Compile-Time vs.\ Runtime Polymorphism:}
+    \begin{itemize}
+      \item \emph{Compile-Time (Static):} Function overloading \& C++ templates (zero runtime dispatch cost, larger code size from template instantiation).
+      \item \emph{Runtime (Dynamic):} \texttt{virtual} functions dispatched via \textbf{\texttt{vtable}} (per-class static array of function pointers in \texttt{.rodata}) and \textbf{\texttt{vptr}} (hidden pointer stored inside \emph{every object instance}, adding 4 or 8 bytes to \texttt{sizeof(Object)} + 1 pointer indirection + preventing inlining!).
+    \end{itemize}
+  \item \textbf{Why Base Classes MUST Have a \texttt{virtual} Destructor:} Deleting a \texttt{Derived*} object through a \texttt{Base*} pointer when \texttt{\textasciitilde Base()} is \emph{non-virtual} invokes only \texttt{\textasciitilde Base()}, skipping \texttt{\textasciitilde Derived()} $\rightarrow$ Undefined Behavior and resource/memory leak!
+  \item \textbf{Shallow Copy vs.\ Deep Copy \& RAII:} Default compiler-generated copy performs bitwise member copy (two objects end up pointing to the \emph{same} heap buffer $\rightarrow$ double-free crash on destruction!). Deep copy allocates an independent buffer (Rule of 3/5: Destructor, Copy Constructor, Copy Assignment, Move Constructor, Move Assignment) or uses RAII smart pointers (\texttt{unique\_ptr} exclusive ownership, \texttt{shared\_ptr} atomic reference-counted ownership).
+\end{itemize}
+
+\subsection{Rust vs.\ Embedded C Memory Safety (60-Second Comparison)}
+\begin{itemize}
+  \item \textbf{Zero-Cost Compile-Time Ownership:} Every value in Rust has a single owner; dropping out of scope deterministically frees resources (RAII without a Garbage Collector, running bare-metal via \texttt{\#![no\_std]}).
+  \item \textbf{Aliasing XOR Mutability:} Borrow checker enforces at compile time either \emph{multiple shared immutable references (\texttt{\&T})} OR \emph{one exclusive mutable reference (\texttt{\&mut T})}, eliminating dangling pointers, iterator invalidation, and data races (\texttt{Send}/\texttt{Sync} traits).
+  \item \textbf{Explicit \texttt{unsafe} Isolation:} Hardware MMIO (\texttt{read\_volatile}/\texttt{write\_volatile}), inline assembly, and C FFI are quarantined inside small auditable \texttt{unsafe \{\}} blocks, whereas C remains dominant in certified ISO 26262 / DO-178C automotive/aerospace pipelines due to mature MISRA-C compilers, Embedded Coder, and Polyspace formal provers.
+\end{itemize}
+
+% ============================================================================
+% MODULE 3: OS, CONCURRENCY, INTERRUPTS & RTOS
+% ============================================================================
+\chapter{Operating Systems, Concurrency, Interrupts \& RTOS}
+
+\section{Processes, Threads \& Context Switching}
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\textwidth}{l Y Y}
+\toprule
+\textbf{Dimension} & \textbf{Process (Heavyweight)} & \textbf{Thread (Lightweight Execution Unit)} \\
+\midrule
+\textbf{Address Space} & Separate isolated virtual address space (own Page Table). & Shares \texttt{.text}, \texttt{.rodata}, \texttt{.data}, \texttt{.bss}, \textbf{Heap}, and open file descriptors with peer threads. \\
+\textbf{Private State} & PCB (PID, Page Table base, FDs, credentials, signal mask). & \textbf{Own Stack}, CPU General-Purpose Registers, \textbf{Program Counter (PC)}, Stack Pointer (SP), Thread-Local Storage. \\
+\textbf{Context Switch} & \textbf{Expensive:} Save/restore registers + switch Page Table (\texttt{CR3}/\texttt{TTBR0}) $\rightarrow$ \textbf{TLB flush} + cold cache misses! & \textbf{Fast:} Save/restore CPU registers + SP/PC only; \textbf{same Page Table, zero TLB flush}! \\
+\textbf{IPC Mechanism} & Pipes, Sockets, Message Queues, Shared Memory (\texttt{shm\_open}). & Direct shared global/heap variables (requires synchronization!). \\
+\textbf{Fault Isolation} & Strong: one crashing process does not corrupt others. & Weak: one wild pointer or stack overflow kills the entire process. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Concurrency \& Synchronization Primitives}
+
+\subsection{Race Conditions, Critical Sections \& Hardware Atomics}
+A \textbf{race condition} occurs when two or more concurrent execution flows access shared data, at least one writes, and the final outcome depends on non-deterministic interleaving (e.g., \texttt{count++} compiles to \texttt{LOAD R0, [count]; ADD R0, \#1; STORE R0, [count]}). Hardware enables lock implementation via atomic instructions:
+\begin{itemize}
+  \item \textbf{Test-and-Set (\texttt{TAS}) / Atomic Swap:} Atomically reads old memory value and writes \texttt{1} in a single indivisible bus/cache transaction.
+  \item \textbf{Compare-and-Swap (\texttt{CAS}):} Atomically updates \texttt{*addr = new\_val} \emph{if and only if} \texttt{*addr == expected}.
+  \item \textbf{Load-Linked / Store-Conditional (\texttt{LDREX}/\texttt{STREX} on ARM):} Hardware exclusive monitor fails \texttt{STREX} if any ISR or other core touched that address since \texttt{LDREX}.
+\end{itemize}
+
+\subsection{Mutex vs.\ Binary Semaphore vs.\ Counting Semaphore vs.\ Spinlock}
+\begin{keybox}[: The \#1 Synchronization Question --- Mutex vs.\ Binary Semaphore]
+\textbf{Never say ``a binary semaphore is identical to a mutex''!}
+\begin{enumerate}
+  \item \textbf{Ownership:} A \textbf{Mutex} has strict \emph{thread ownership} --- \textbf{only the exact thread that locked the mutex is permitted to unlock it}. A \textbf{Semaphore} has \emph{zero ownership} --- Thread A (or an ISR!) calls \texttt{post()/give()} while Thread B calls \texttt{wait()/take()}.
+  \item \textbf{ISR Legality:} An ISR can \textbf{NEVER} lock/unlock a mutex (ISRs have no task context and cannot sleep), whereas an ISR \textbf{CAN and SHOULD} signal a Binary Semaphore (\texttt{xSemaphoreGiveFromISR}) to wake a deferred worker thread!
+  \item \textbf{Priority Inheritance:} Mutexes in RTOSes support \textbf{Priority Inheritance} (because the kernel knows which owner task holds the mutex!). Semaphores have no owner, so they \textbf{cannot} perform priority inheritance!
+\end{enumerate}
+\end{keybox}
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\textwidth}{l c c c Y}
+\toprule
+\textbf{Primitive} & \textbf{Owner?} & \textbf{ISR Give?} & \textbf{Prio Inherit?} & \textbf{When to Use} \\
+\midrule
+\textbf{Mutex} & Yes & \textbf{No} & \textbf{Yes} & Protecting shared data structures or hardware buses (SPI/I2C) across tasks. \\
+\textbf{Binary Semaphore} & No & \textbf{Yes} & No & Task-to-task or \textbf{ISR-to-task event signaling}. \\
+\textbf{Counting Semaphore} & No & \textbf{Yes} & No & Managing a finite pool of $K$ identical buffers/connections or counting event bursts. \\
+\textbf{Spinlock} & Core & Kernel & N/A & \textbf{Multicore SMP only} for ultra-short ($< 1\,\mu$s) critical sections where context-switch cost exceeds spin time (with local IRQs disabled!). \emph{On single-core preemptive OS without disabling IRQs, spinning deadlocks or wastes the entire time quantum!} \\
+\textbf{Condition Variable} & Pair w/ Mutex & No & Via Mutex & Sleeping efficiently until an arbitrary predicate holds. \textbf{Always check predicate in a \texttt{while (!ready)} loop} (never \texttt{if}) to guard against \emph{spurious wakeups}! \\
+\textbf{Reader-Writer Lock} & Yes & No & Impl-dep & Read-heavy workloads: allows $N$ concurrent readers OR $1$ exclusive writer (watch writer starvation!). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Reentrant vs.\ Thread-Safe Functions (Subtle \& High-Frequency)}
+\begin{itemize}
+  \item \textbf{Thread-Safe:} Safe to invoke simultaneously from multiple threads (commonly achieved via a mutex).
+  \item \textbf{Reentrant:} Safe to be \textbf{interrupted mid-execution on the SAME single thread} (e.g., by an ISR or POSIX signal handler), invoked recursively/again inside that handler, and resumed cleanly without corrupting state or deadlocking.
+\end{itemize}
+\begin{lstlisting}[language=C]
+/* COUNTEREXAMPLE: Thread-Safe (uses mutex), yet NOT Reentrant! */
+static int shared_acc = 0;
+static mutex_t lock;
+
+int add_value(int delta) {
+    mutex_lock(&lock);      /* Suppose hardware IRQ fires RIGHT HERE on this CPU... */
+    shared_acc += delta;    /* ...and the ISR calls add_value(1)! It tries to lock   */
+    int res = shared_acc;   /* `lock` already held by the interrupted main thread -> */
+    mutex_unlock(&lock);    /* PERMANENT SELF-DEADLOCK!                              */
+    return res;
+}
+
+/* PURELY REENTRANT FUNCTION: Uses ONLY stack locals / caller-passed state pointers! */
+int add_reentrant(int *caller_state, int delta) {
+    *caller_state += delta; /* No static/global mutable state, no malloc, no locks!  */
+    return *caller_state;
+}
+\end{lstlisting}
+
+\subsection{Deadlocks: Four Coffman Conditions \& Prevention}
+A deadlock can occur \textbf{if and only if all four} conditions hold simultaneously:
+\begin{enumerate}
+  \item \textbf{Mutual Exclusion:} Exclusive non-shareable resource.
+  \item \textbf{Hold and Wait:} Task holds Lock A while blocking to acquire Lock B.
+  \item \textbf{No Preemption:} Resource cannot be forcibly taken away from holder.
+  \item \textbf{Circular Wait:} Cycle $T_1 \rightarrow T_2 \rightarrow \dots \rightarrow T_1$ in resource wait graph.
+\end{enumerate}
+\textbf{Production Embedded Fixes:} (a) Enforce a \textbf{strict global lock hierarchy} (every task must acquire \texttt{Lock\_1} before \texttt{Lock\_2} --- breaks Circular Wait!), (b) use bounded timeouts (\texttt{xSemaphoreTake(mtx, pdMS\_TO\_TICKS(10))}), or (c) prefer message queues / actor-style single-owner tasks over shared-memory locks.
+
+\section{Real-Time Operating Systems (RTOS) Deep Dive}
+
+\subsection{Hard vs.\ Soft Real-Time \& Bare-Metal vs.\ RTOS vs.\ GPOS}
+\begin{itemize}
+  \item \textbf{Real-Time $\neq$ ``Blazing Fast Average Throughput''!} Real-time means \textbf{temporal determinism}: guaranteeing that every critical response finishes before its deadline $D$ under \textbf{Worst-Case Execution Time (WCET)}.
+  \item \textbf{Hard Real-Time:} Even a \emph{single} missed deadline causes catastrophic failure (automotive airbag/ABS braking, flight control, cardiac pacemaker).
+  \item \textbf{Soft Real-Time:} Occasional deadline misses degrade QoS without catastrophe (live audio/video frame drop).
+  \item \textbf{Bare-Metal Superloop (\texttt{while(1)} + ISRs):} Minimal RAM ($< 1$ KB), zero scheduler overhead, great for tiny deterministic sensors; scales poorly when slow tasks (display/UART/flash write) starve fast control loops.
+  \item \textbf{RTOS (FreeRTOS, Zephyr, VxWorks, QNX):} Preemptive priority kernel ($\sim 4\text{--}16$ KB Flash), sub-microsecond deterministic context switches, bounded interrupt latency.
+  \item \textbf{GPOS (Standard Linux/Windows):} Optimizes fair average throughput (CFS scheduler), virtual memory page faults, dynamic frequency scaling $\rightarrow$ unbounded worst-case latency spikes (jitter in milliseconds).
+\end{itemize}
+
+\subsection{Priority Inversion, Priority Inheritance \& Priority Ceiling}
+\begin{lstlisting}
+Timeline of Unbounded Priority Inversion (Mars Pathfinder Bug, 1997):
+Priorities:  Task H (High = 3)    Task M (Medium = 2, unrelated!)    Task L (Low = 1)
+
+t0: Task L runs and locks shared Mutex `M_bus`.
+t1: Task H wakes up, preempts L, tries to lock `M_bus` -> BLOCKS waiting for L!
+t2: Task L resumes inside critical section to finish releasing `M_bus`...
+t3: Task M wakes up (does NOT touch `M_bus`!). Because Prio(M)=2 > Prio(L)=1,
+    Task M PREEMPTS Task L and runs CPU-heavy work for 500 ms!
+RESULT: High-priority Task H is starved for 500 ms by LOWER-priority Task M!
+        (On Mars Pathfinder, a watchdog detected H missed its deadline and reset the spacecraft!)
+\end{lstlisting}
+\begin{itemize}
+  \item \textbf{Solution 1 --- Priority Inheritance Protocol (PIP):} At \texttt{t1}, when High-priority \texttt{H} blocks on \texttt{M\_bus} held by \texttt{L}, the RTOS kernel \textbf{temporarily elevates \texttt{L}'s effective priority to \texttt{Prio(H) = 3}}. Now Medium task \texttt{M} (\texttt{Prio 2}) \emph{cannot} preempt \texttt{L}! As soon as \texttt{L} unlocks \texttt{M\_bus}, \texttt{L} reverts to \texttt{Prio 1} and \texttt{H} runs immediately.
+  \item \textbf{Solution 2 --- Priority Ceiling Protocol (PCP):} Each mutex is statically assigned a ceiling equal to the maximum priority of all tasks that ever lock it. Any task locking that mutex immediately executes at the ceiling priority (prevents \emph{both} unbounded priority inversion and chained mutex deadlocks!).
+\end{itemize}
+
+\subsection{RTOS Scheduling Algorithms (RMS vs.\ EDF)}
+Suppose $n$ periodic independent preemptable tasks have execution time $C_i$ and period $T_i$ (with deadline $D_i = T_i$):
+\begin{enumerate}
+  \item \textbf{Rate Monotonic Scheduling (RMS --- Optimal Static Priority):}
+    \begin{itemize}
+      \item Assigns \textbf{shorter period $T_i \implies$ higher static priority}.
+      \item \textbf{Liu \& Layland Sufficient Schedulability Condition:}
+      \[
+        U = \sum_{i=1}^{n} \frac{C_i}{T_i} \le n\left(2^{1/n} - 1\right)
+        \quad \Big(n=1 \Rightarrow 100\%,\; n=2 \Rightarrow 82.8\%,\; n=3 \Rightarrow 78.0\%,\; n\to\infty \Rightarrow \ln 2 \approx 69.3\%\Big)
+      \]
+      \item \emph{Note:} If $U \le n(2^{1/n}-1)$, RMS is \textbf{guaranteed} schedulable. If $n(2^{1/n}-1) < U \le 1$, it \emph{may still be schedulable} (e.g., harmonic periods like $10\text{ ms}, 20\text{ ms}, 40\text{ ms}$ achieve $100\%$ utilization under RMS!) --- verify via Response-Time Analysis / hyperperiod timeline.
+    \end{itemize}
+  \item \textbf{Earliest Deadline First (EDF --- Optimal Dynamic Priority):}
+    \begin{itemize}
+      \item At every instant, schedules the ready task whose \textbf{absolute deadline is closest}.
+      \item \textbf{Necessary \& Sufficient Condition on Single Core:} $U = \sum_{i=1}^{n} \frac{C_i}{T_i} \le 1.0$ ($100\%$). Higher runtime scheduler overhead than RMS and suffers ``domino effect'' under transient CPU overload ($U > 1$).
+    \end{itemize}
+\end{enumerate}
+
+\section{Interrupts, ISRs, Memory Management \& Cache Coherence}
+
+\subsection{Polling vs.\ Interrupts vs.\ DMA \& ISR Golden Rules}
+\begin{enumerate}
+  \item \textbf{Hardware Interrupt Sequence:} Peripheral asserts IRQ line $\rightarrow$ Interrupt Controller (\textbf{NVIC} on ARM Cortex-M) compares priority against current execution $\rightarrow$ CPU finishes current instruction, pushes caller-saved registers (\texttt{R0--R3, R12, LR, PC, xPSR}) onto stack $\rightarrow$ fetches handler address from \textbf{Interrupt Vector Table (IVT)} $\rightarrow$ executes \textbf{ISR} $\rightarrow$ restores context on return.
+  \item \textbf{Interrupt Latency:} Time from external hardware IRQ assertion to execution of the \emph{first instruction} of the ISR (caused by longest critical section with IRQs disabled + higher-priority active ISRs + hardware register stacking).
+  \item \textbf{Six Golden Rules of Writing an ISR (Memorize Cold!):}
+    \begin{itemize}
+      \item \textbf{Never sleep or block} (\texttt{vTaskDelay}, \texttt{sleep}, \texttt{mutex\_lock}).
+      \item \textbf{Never call \texttt{malloc()}/\texttt{free()}} (non-deterministic + non-reentrant heap locks).
+      \item \textbf{Never call \texttt{printf()}} (slow I/O, huge stack usage, internal locks).
+      \item \textbf{Avoid heavy floating-point or long loops} --- split into \textbf{Top-Half} (ISR reads register into ring buffer + signals semaphore in $< 2\,\mu$s) and \textbf{Bottom-Half} (RTOS worker thread processes packet).
+      \item Declare shared ISR variables \textbf{\texttt{volatile}} and ensure atomic access.
+      \item Clear the hardware peripheral's \textbf{interrupt pending flag} before returning (otherwise the ISR re-triggers infinitely!).
+    \end{itemize}
+\end{enumerate}
+
+\subsection{Virtual Memory vs.\ MPU \& DMA Cache Coherence}
+\begin{itemize}
+  \item \textbf{Virtual Memory (MMU on Cortex-A / x86 Linux):} Translates Virtual Addresses to Physical Frames (typically 4 KB pages) via multi-level Page Tables cached in the hardware \textbf{TLB (Translation Lookaside Buffer)}. Page miss in RAM triggers a \textbf{Page Fault} trap to load from disk; excessive faults cause \textbf{Thrashing}. (\emph{Belady's Anomaly:} Under FIFO page replacement, adding more frames can paradoxically \emph{increase} page faults; LRU never suffers this because LRU is a stack algorithm.)
+  \item \textbf{MPU (Memory Protection Unit on Cortex-M MCUs):} No virtual address translation or demand paging (1:1 physical addresses for deterministic timing!), but enforces hardware Read/Write/Execute permissions on regions (e.g., marking Stack non-executable \texttt{XN} and putting a guard region at stack bottom to catch stack overflow immediately!).
+  \item \textbf{DMA + CPU Data Cache Coherence (Classic Advanced Embedded Question!):}
+    When a DMA engine reads/writes physical SRAM directly, it \textbf{bypasses the CPU's L1/L2 Data Cache}:
+    \begin{enumerate}
+      \item \textbf{Before DMA TX (RAM $\rightarrow$ Peripheral, e.g., UART/SPI send):} Under a Write-Back cache, fresh CPU writes sit dirty in L1 cache while SRAM still holds stale bytes! CPU must \textbf{Clean / Flush} the cache buffer range to SRAM before starting DMA TX.
+      \item \textbf{Before CPU Reads DMA RX (Peripheral $\rightarrow$ RAM, e.g., ADC/SPI receive):} DMA writes fresh bytes into SRAM while CPU L1 cache may still hold old cached lines! CPU must \textbf{Invalidate} the cache buffer range (aligned to 32/64-byte cache lines!) so CPU fetches fresh SRAM data.
+    \end{enumerate}
+\end{itemize}
+
+\subsection{Exceptions \& Debugging: Trap vs.\ Fault vs.\ Abort \& Breakpoints}
+\begin{itemize}
+  \item \textbf{Trap:} Intentional synchronous software exception (\texttt{SVC}/\texttt{syscall}, breakpoint); returns to \emph{next} instruction.
+  \item \textbf{Fault:} Recoverable synchronous error (Page Fault); OS fixes condition and \emph{re-executes the faulting instruction}.
+  \item \textbf{Abort:} Severe unrecoverable hardware/memory error (Double Fault, ECC parity failure, Bus Abort); terminates process/resets system.
+  \item \textbf{Hardware Breakpoint vs.\ Software Breakpoint:} Hardware breakpoints use dedicated CPU comparator registers in the debug unit (limited to $\sim 4\text{--}8$ comparators, \textbf{only way to break on code in read-only Flash ROM!}). Software breakpoints temporarily overwrite the target RAM instruction with a trap opcode (\texttt{BKPT} / \texttt{0xCC INT3}) --- unlimited count, works only in writable RAM (or via slow Flash re-flashing).
+\end{itemize}
+
+\section{Core CSE Operating Systems Essentials (OA \& Technical)}
+
+\subsection{POSIX System Calls: \texttt{fork()}, \texttt{exec()}, \texttt{wait()}, Zombie \& Orphan}
+\begin{itemize}
+  \item \textbf{\texttt{fork()}:} Creates an almost-identical child process using \textbf{Copy-on-Write (CoW)} page tables (parent and child share physical read-only pages until either writes!). Returns \textbf{\texttt{0} in the child}, \textbf{\texttt{child\_pid > 0} in the parent}, and \texttt{-1} on failure.
+  \item \textbf{OA \texttt{fork()} Counting Formula:} $n$ sequential unconditional \texttt{fork();} statements spawn \textbf{$2^n$ total processes} ($2^n - 1$ new children). For logical expressions like \texttt{if (fork() \&\& fork())}, trace C short-circuit evaluation carefully (\texttt{0 \&\& ...} does NOT execute the right-hand \texttt{fork()} in the child!).
+  \item \textbf{\texttt{exec()} Family:} Replaces the current process's \texttt{.text/.data/.bss/stack} with a new program binary \textbf{while keeping the exact same PID and open file descriptors}!
+  \item \textbf{Zombie vs.\ Orphan Process:}
+    \begin{itemize}
+      \item \emph{Zombie (Defunct):} Child has terminated, \textbf{but its parent has not yet called \texttt{wait()}/\texttt{waitpid()}} to read its exit status, so its PCB slot \& PID remain occupied in the kernel process table!
+      \item \emph{Orphan:} Parent terminates \emph{before} child; kernel re-parents the running child to \texttt{init}/\texttt{systemd} (PID 1), which automatically reaps it upon exit.
+    \end{itemize}
+\end{itemize}
+
+\subsection{General-Purpose CPU Scheduling \& Banker's Algorithm}
+Given Arrival Time ($\text{AT}$), Burst Time ($\text{BT}$), and Completion Time ($\text{CT}$):
+\[
+  \text{Turnaround Time (TAT)} = \text{CT} - \text{AT}, \qquad
+  \text{Waiting Time (WT)} = \text{TAT} - \text{BT}, \qquad
+  \text{Response Time} = T_{\text{first\_run}} - \text{AT}.
+\]
+\begin{itemize}
+  \item \textbf{FCFS:} Non-preemptive; suffers \textbf{Convoy Effect} (one long CPU-bound job stalls many short I/O jobs).
+  \item \textbf{SJF / SRTF (Shortest Remaining Time First):} Provably \textbf{minimizes average Waiting Time}, requires predicting burst length (exponential averaging), can \textbf{starve} long jobs!
+  \item \textbf{Priority Scheduling + Aging:} Starvation of low-priority jobs solved by \textbf{Aging} (gradually boosting priority as wait time increases).
+  \item \textbf{Round-Robin (Time Quantum $q$):} Fair response time for interactive systems. If $q \to \infty$, degenerates to FCFS; if $q \to 0$, context-switch overhead approaches $100\%$!
+  \item \textbf{Multilevel Feedback Queue (MLFQ):} Dynamically moves I/O-bound/interactive processes to high-priority short-quantum queues and CPU-hogs down to lower-priority longer-quantum queues, with periodic priority boost to prevent starvation.
+  \item \textbf{Banker's Algorithm (Deadlock Avoidance):} Checks if granting a request leaves the system in a \textbf{Safe State} (existence of a safe execution sequence $\langle P_{i_1}, \dots, P_{i_n} \rangle$ where $\text{Need}[i] = \text{Max}[i] - \text{Allocation}[i] \le \text{Work}$) in $O(m \cdot n^2)$ time.
+\end{itemize}
+
+\subsection{Memory Allocation, Paging Math, Page Replacement \& File Systems}
+\begin{itemize}
+  \item \textbf{Contiguous Allocation \& Fragmentation:} Fixed partitioning / Paging causes \textbf{Internal Fragmentation} (unused bytes inside last allocated block/page; avg $0.5 \times \text{PageSize}$). Variable partitioning / Segmentation causes \textbf{External Fragmentation} (scattered free holes too small individually). \textbf{Buddy Allocator} splits RAM into $2^k$-sized blocks and merges free buddies in $O(1)$ using \texttt{buddy\_addr = block\_addr \^{} (1 << k)} (Linux kernel physical page allocator!).
+  \item \textbf{Multi-Level Paging \& Effective Memory Access Time (EMAT):}
+    64-bit systems use 4-level hierarchical page tables so sparse virtual spaces don't require gigabytes of contiguous page-table RAM. With TLB lookup time $T_{\text{TLB}}$, RAM access time $T_{\text{mem}}$, TLB hit ratio $\alpha$, and $k$-level page table:
+    \[
+      \text{EMAT} = \alpha\,(T_{\text{TLB}} + T_{\text{mem}}) + (1 - \alpha)\,\big(T_{\text{TLB}} + (k + 1)\,T_{\text{mem}}\big).
+    \]
+  \item \textbf{Page Replacement Algorithms:} \textbf{Optimal (OPT)} evicts page used farthest in the future (benchmark lower bound, unimplementable online); \textbf{LRU} evicts least recently used (approximated in hardware via \textbf{Clock / Second-Chance} reference bit); \textbf{FIFO} evicts oldest loaded page (suffers Belady's Anomaly!).
+  \item \textbf{Unix File Systems (\texttt{inode}, Hard Link vs.\ Soft Link):} An \texttt{inode} stores file metadata (permissions, size, timestamps, reference count, 12 direct + single/double/triple indirect data-block pointers --- \emph{NOT the filename!}; directories map \texttt{filename -> inode\#}).
+    \begin{itemize}
+      \item \emph{Hard Link:} Second directory entry pointing to the \textbf{exact same \texttt{inode\#}}; increments link count; data blocks freed only when link count $= 0$ and open FDs $= 0$; cannot span disk partitions or link directories.
+      \item \emph{Soft / Symbolic Link:} Distinct \texttt{inode} storing target \emph{pathname string}; can span filesystems and directories; becomes a \textbf{dangling link} if target file is moved/deleted!
+    \end{itemize}
+\end{itemize}
+
+% ============================================================================
+% MODULE 4: STRICTLY RELEVANT CSE (COMPILERS, CACHE, MATH & RESUME SQL/UDP)
+% ============================================================================
+\chapter{Relevant CSE: Compilers, Cache, Math \& SQL}
+
+\begin{tipbox}[: Honest Relevance Filter for MathWorks Embedded Systems (Save Your Time!)]
+\begin{itemize}
+  \item \textbf{100\% Relevant (Study Thoroughly):} Operating Systems (Module 3), Compiler Optimizations \& Aliasing, CPU Cache Organization \& Bit-Math, and Linear Algebra / Probability.
+  \item \textbf{Surface-Level Only (Spend Max 15 Mins):} DBMS (\texttt{ACID}, \texttt{WAL}, \texttt{B+ Tree}, \texttt{3NF/BCNF}, basic \texttt{JOIN}) --- asked \emph{only} in general OA MCQs or as a quick 2-minute check if \texttt{SQL}/\texttt{SQLite} is listed on your resume.
+  \item \textbf{Skip Completely (0 Mins):} Deep Computer Networks (OSI 7-layer trivia, BGP/OSPF, CIDR subnetting, ARP, DHCP, TLS cipher suites) is \textbf{not} asked in MathWorks Embedded interviews. Only know \textbf{TCP vs.\ UDP} for real-time sensor/simulator streaming!
+\end{itemize}
+\end{tipbox}
+
+\section{Compiler Optimizations, CPU Cache Math \& MathWorks Math}
+
+\subsection{Compiler Optimizations \& Pointer Aliasing (\texttt{restrict})}
+\begin{itemize}
+  \item \textbf{High-Impact Compiler Passes:} Constant Folding (\texttt{3 * 4} $\to$ \texttt{12} at compile time), Dead-Code Elimination, Common Subexpression Elimination, \textbf{Loop-Invariant Code Motion} (hoisting loop-constant math outside loops), \textbf{Loop Unrolling} (trades larger \texttt{.text} Flash/I-cache size for fewer branch hazards \& better ILP), and Tail-Call Optimization ($O(1)$ stack reuse).
+  \item \textbf{Pointer Aliasing \& C99 \texttt{restrict}:} In \texttt{void saxpy(float *y, const float *x, int n)}, if \texttt{x} and \texttt{y} might overlap in RAM, the C compiler \emph{cannot} keep values in registers or emit SIMD instructions safely! Qualifying \texttt{float * restrict y, const float * restrict x} promises zero overlap, unlocking auto-vectorization (heavily used in Embedded Coder output!).
+\end{itemize}
+
+\subsection{CPU Cache Mapping Bit-Math \& Amdahl's Law}
+Given an $M$-bit physical address, total Cache Data Size $C$, Cache Line Size $B = 2^b$ bytes, and $K$-way Set-Associativity ($S = \frac{C}{K \cdot B} = 2^s$ sets):
+\[
+  \underbrace{\text{Tag } (t = M - s - b \text{ bits})}_{\text{Identifies block}} \;\Big|\;
+  \underbrace{\text{Set Index } (s = \log_2 S \text{ bits})}_{\text{Selects cache set}} \;\Big|\;
+  \underbrace{\text{Byte Offset } (b = \log_2 B \text{ bits})}_{\text{Selects byte in line}}
+\]
+\begin{itemize}
+  \item \textbf{3 Cs of Cache Misses:} \emph{Compulsory} (cold start), \emph{Capacity} (working set $> C$), \emph{Conflict} (multiple active lines map to same set --- worst in Direct-Mapped $K=1$, zero in Fully Associative $S=1$).
+  \item \textbf{Effective Cache Latency (AMAT) \& Amdahl's Law:}
+    \[
+      \text{AMAT} = T_{\text{L1}} + \text{MR}_{\text{L1}}\big(T_{\text{L2}} + \text{MR}_{\text{L2}} \cdot T_{\text{RAM}}\big), \qquad
+      \text{Speedup}(N) = \frac{1}{(1 - p) + \frac{p}{N}} \le \frac{1}{1 - p}.
+    \]
+\end{itemize}
+
+\subsection{Quantitative Probability \& Linear Algebra (OA \& Core Rounds)}
+\begin{itemize}
+  \item \textbf{Bayes' Theorem:} $P(A \mid B) = \frac{P(B \mid A)P(A)}{P(B \mid A)P(A) + P(B \mid A^c)P(A^c)}$.
+  \item \textbf{Expectation \& Combinatorics:} Linearity $E[\sum X_i] = \sum E[X_i]$ holds \textbf{even for dependent variables}! Expected trials until first success with prob $p$ is $1/p$. Derangements (zero fixed points): $!3=2,\; !4=9,\; !5=44$.
+  \item \textbf{Linear Algebra Identities (MATLAB Staples):} For $A \in \mathbb{R}^{n \times n}$ with eigenvalues $\lambda_1, \dots, \lambda_n$:
+    \[
+      \operatorname{tr}(A) = \sum_{i=1}^n A_{ii} = \sum_{i=1}^n \lambda_i, \qquad
+      \det(A) = \prod_{i=1}^n \lambda_i, \qquad
+      \operatorname{rank}(A) + \operatorname{nullity}(A) = n.
+    \]
+    Real symmetric $A = A^T$ has real eigenvalues \& orthogonal eigenvectors ($A = Q \Lambda Q^T$); Positive Definite ($x^T A x > 0$) iff all $\lambda_i > 0$.
+\end{itemize}
+
+\section{15-Minute Skim Only: Resume SQL/SQLite \& Real-Time TCP vs.\ UDP}
+
+\subsection{DBMS \& SQL Essentials (Only If SQL/SQLite Is on Resume or OA Pending)}
+\begin{itemize}
+  \item \textbf{ACID \& WAL:} \emph{Atomicity} (all-or-nothing via Undo log), \emph{Consistency} (invariants preserved), \emph{Isolation} (Strict 2PL locks or \textbf{MVCC} snapshot isolation where readers don't block writers --- e.g., SQLite WAL mode!), \emph{Durability} (\textbf{Write-Ahead Log} flushed before commit).
+  \item \textbf{Why B+ Trees for DB Indexes (vs.\ Inverted Index for Full-Text):} B+ Trees store routing keys only in internal nodes (fan-out $\sim 200+$, tree height $\le 3\text{--}4$ disk pages for $10^9$ rows!) and link all leaf data pointers sequentially for fast \texttt{BETWEEN} range scans. Full-text engines (like SQLite \texttt{FTS5}) use an \textbf{Inverted Index} (\texttt{term -> posting list of doc\_ids + positions}) scored with \textbf{BM25}.
+  \item \textbf{1-Line Normalization:} \textbf{1NF} = atomic values; \textbf{2NF} = no partial dependency on part of a composite key; \textbf{3NF} = no transitive dependency ($X \to A \implies X$ superkey or $A$ prime; lossless + dependency-preserving); \textbf{BCNF} = every $X \to A$ has $X$ as a superkey.
+  \item \textbf{3 SQL Traps to Remember:} (1) Execution order: \texttt{FROM -> JOIN -> WHERE -> GROUP BY -> HAVING -> SELECT -> ORDER BY -> LIMIT} (\texttt{WHERE} before grouping, \texttt{HAVING} after!). (2) \texttt{NOT IN} with a single \texttt{NULL} returns \textbf{0 rows} --- always use \texttt{NOT EXISTS} or \texttt{LEFT JOIN ... WHERE id IS NULL}. (3) Ties in top-$N$: \texttt{DENSE\_RANK()} gives \texttt{1, 2, 2, 3} (no gap); \texttt{RANK()} gives \texttt{1, 2, 2, 4}.
+\end{itemize}
+
+\subsection{Real-Time Networking: Only Know TCP vs.\ UDP}
+\begin{itemize}
+  \item \textbf{TCP:} Connection-oriented (\texttt{SYN} $\to$ \texttt{SYN-ACK} $\to$ \texttt{ACK}), reliable ordered byte-stream, flow/congestion control, \textbf{Head-of-Line (HoL) blocking}: one dropped packet stalls delivery of all subsequent packets while waiting for retransmission $\implies$ causes latency spikes! Used for REST APIs, SSH, config/file transfer.
+  \item \textbf{UDP:} Connectionless 8-byte header, zero handshake, \textbf{zero HoL blocking / zero retransmission lag}. Used in \textbf{real-time closed-loop simulators (CARLA/HIL), sensor telemetry, and live video/audio}: if a 1 ms sensor sample drops, retransmitting stale data 20 ms later is worse than using the fresh next sample!
+\end{itemize}
+
+% ============================================================================
+% MODULE 5: HARDWARE INTERFACES, SIGNALS, CONTROL & PROTOCOLS
+% ============================================================================
+\chapter{Embedded Hardware, Signals, Control \& Serial Protocols}
+
+\section{Computer Architecture \& Microcontroller Peripherals}
+
+\subsection{MCU vs.\ MPU, Bus Architectures \& Pipeline Hazards}
+\begin{itemize}
+  \item \textbf{Microcontroller (MCU, e.g., ARM Cortex-M4/M7, Aurix):} Single-chip integration of CPU + Flash + SRAM + ADC/PWM/CAN/SPI; instant boot, low power, deterministic hard real-time.
+  \item \textbf{Microprocessor (MPU, e.g., ARM Cortex-A72, x86):} External DDR DRAM + eMMC/SSD, MMU, high clock GHz, deep out-of-order superscalar pipelines + branch predictors; runs Linux/QNX for rich compute.
+  \item \textbf{Von Neumann vs.\ Harvard Architecture:} Von Neumann shares \emph{one} address/data bus for both instructions and data (instruction fetch collides with data load $\rightarrow$ structural hazard). Harvard provides \emph{separate} buses for Instruction Flash and Data SRAM, enabling simultaneous instruction fetch and data access in 1 clock cycle.
+  \item \textbf{Classic 5-Stage RISC Pipeline (\texttt{IF - ID - EX - MEM - WB}) Hazards:}
+    \begin{enumerate}
+      \item \emph{Structural Hazard:} Two stages contend for the same hardware unit.
+      \item \emph{Data Hazard (RAW / WAR / WAW):} Instruction depends on result of previous unretired instruction --- mitigated via \textbf{Data Forwarding (Bypassing)} or 1-cycle load-use stall.
+      \item \emph{Control Hazard:} Branch target unknown during fetch --- mitigated via static/dynamic \textbf{Branch Prediction} (pipeline flushed on misprediction, hurting deterministic WCET estimation!).
+    \end{enumerate}
+\end{itemize}
+
+\subsection{Memory-Mapped I/O, GPIO, Timers, PWM, Watchdog \& ADC}
+\begin{itemize}
+  \item \textbf{Memory-Mapped I/O (MMIO) \& Atomic Bit Set/Reset:} Peripherals live in the standard CPU address space (e.g., \texttt{0x40000000}). \textbf{Trap:} Toggling pin 3 via \texttt{GPIOA->ODR |= (1U << 3);} is a non-atomic Read-Modify-Write; if an ISR modifies pin 5 on \texttt{GPIOA->ODR} mid-sequence, the ISR's update gets overwritten! \textbf{Fix:} Write \texttt{(1U << 3)} directly to hardware atomic set/reset register \texttt{GPIOA->BSRR}!
+  \item \textbf{GPIO Switch Debouncing:} Mechanical buttons bounce for $5\text{--}20\text{ ms}$, firing dozens of false edge interrupts. Fix in \emph{hardware} with an RC low-pass filter + Schmitt trigger, or in \emph{software} by sampling pin state inside a periodic $10\text{ ms}$ timer tick and requiring $N$ consecutive identical readings (shift-register filter) rather than raw GPIO edge interrupts!
+  \item \textbf{Hardware Timers \& PWM (Pulse Width Modulation):}
+    Given system clock $f_{\text{clk}}$, prescaler $\text{PSC}$, and auto-reload period register $\text{ARR}$:
+    \[
+      f_{\text{PWM}} = \frac{f_{\text{clk}}}{(\text{PSC} + 1)(\text{ARR} + 1)}, \qquad
+      \text{Duty Cycle (\%)} = \frac{\text{CCR}}{\text{ARR} + 1} \times 100\%
+    \]
+    Used to control DC motor speed, servo angle, LED dimming, and power converters via digital pins.
+  \item \textbf{Watchdog Timer (WDT):} Independent hardware counter driven by a separate low-speed RC oscillator. Firmware must ``kick/refresh'' it periodically after verifying all critical RTOS tasks checked in alive (heartbeat bitmask). \emph{Windowed Watchdog (WWDT)} also resets the MCU if kicked \emph{too early} (detecting runaway fast loops!).
+  \item \textbf{ADC (Analog-to-Digital Converter):} Converts continuous voltage $[0, V_{\text{ref}}]$ into an $N$-bit integer $[0, 2^N - 1]$:
+    \[
+      \text{LSB Step Size} = \frac{V_{\text{ref}}}{2^N} \quad \text{(e.g., 12-bit ADC at } 3.3\text{ V} \implies \frac{3.3}{4096} \approx 0.805\text{ mV/step)}.
+    \]
+\end{itemize}
+
+\section{Signals, Control Theory \& Fixed-Point Numerical Basics}
+
+\subsection{Nyquist Sampling, Aliasing \& Digital Filters (FIR vs.\ IIR)}
+\begin{itemize}
+  \item \textbf{Nyquist-Shannon Sampling Theorem:} To reconstruct a band-limited signal with maximum frequency component $f_{\max}$ without loss, sampling rate must strictly satisfy $f_s > 2 f_{\max}$ ($f_N = f_s / 2$ is the Nyquist frequency). In real closed-loop digital control, $f_s$ is typically chosen $10\times$ to $20\times$ the control bandwidth to minimize phase lag!
+  \item \textbf{Aliasing:} High-frequency noise $f > f_s / 2$ folds back into the baseband at $|f - k f_s|$, masquerading as a false low-frequency oscillation that cannot be removed after sampling! \textbf{Fix:} Place an \emph{analog RC/active Anti-Aliasing Low-Pass Filter} strictly before the ADC pin (and a digital LPF before any software decimation/downsampling).
+  \item \textbf{FIR (Finite Impulse Response) vs.\ IIR (Infinite Impulse Response) Filters:}
+    \begin{itemize}
+      \item \textbf{FIR} ($y[n] = \sum_{k=0}^{M} b_k x[n-k]$): No feedback poles $\rightarrow$ \textbf{unconditionally stable}, achieves \textbf{exact linear phase} (constant group delay, zero waveform distortion), safe in fixed-point, requires higher tap order $M$ (more MAC operations \& delay) for sharp cutoffs.
+      \item \textbf{IIR} ($y[n] = \sum b_k x[n-k] - \sum a_k y[n-k]$, e.g., Butterworth/Chebyshev biquads): Uses feedback poles $\rightarrow$ achieves sharp roll-off with \textbf{very low order} (2--6 multiplies per sample, tiny latency for real-time control!), non-linear phase, can go unstable or suffer limit-cycle oscillations if fixed-point coefficients quantize poles outside the unit circle $|z| \ge 1$.
+      \item \textbf{Offline vs.\ Real-Time Trap:} Offline zero-phase filtering (\texttt{filtfilt} forward-backward pass) is \emph{non-causal} (peeks into future samples); real-time embedded control must use causal single-pass filtering!
+    \end{itemize}
+\end{itemize}
+
+\subsection{PID Control Fundamentals (Frequently Tested in Embedded/Control Rounds!)}
+For setpoint $r(t)$, measured plant output $y(t)$, and error $e(t) = r(t) - y(t)$, continuous and discrete ($T_s$) PID laws are:
+\[
+  u(t) = K_p e(t) + K_i \int_0^t e(\tau)\,d\tau + K_d \frac{de(t)}{dt},
+  \qquad
+  u[k] = K_p e[k] + K_i T_s \sum_{j=0}^{k} e[j] + K_d \frac{e[k] - e[k-1]}{T_s}
+\]
+\begin{table}[h!]
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{l l p{2.1cm} p{2.5cm} Y}
+\toprule
+\textbf{Term} & \textbf{Rise Time} & \textbf{Overshoot} & \textbf{Steady-State Error} & \textbf{Practical Embedded Pitfalls \& Fixes} \\
+\midrule
+\textbf{Proportional ($K_p$)} & Decreases & Increases & Reduces (never zero on type-0 plant) & Too high $K_p$ drives closed-loop poles unstable / oscillating. \\
+\textbf{Integral ($K_i$)} & Decreases & Increases & \textbf{Eliminates to Zero!} & \textbf{Integral Windup:} When actuator saturates (e.g., 100\% PWM), $\sum e[j]$ grows huge $\rightarrow$ massive overshoot! \emph{Fix:} Clamp integrator or back-calculate anti-windup. \\
+\textbf{Derivative ($K_d$)} & Minor change & \textbf{Decreases (Adds Damping!)} & No direct effect & \textbf{High-Frequency Noise \& Derivative Kick:} $\frac{\Delta e}{T_s}$ amplifies ADC noise \& spikes on step change in $r[k]$! \emph{Fix:} Low-pass filter derivative ($N$-filter in Simulink) and differentiate $-y[k]$ instead of $e[k]$! \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{IEEE-754 Floating-Point vs.\ Fixed-Point Arithmetic (\texttt{Qm.n})}
+\begin{itemize}
+  \item \textbf{IEEE-754 \texttt{float} (32-bit):} 1 sign bit + 8 biased-exponent bits (bias 127) + 23 mantissa fraction bits ($\approx 7$ significant decimal digits; machine epsilon $\epsilon \approx 1.19 \times 10^{-7}$). Pitfalls: non-associativity $(a+b)+c \neq a+(b+c)$, \textbf{catastrophic cancellation} when subtracting nearly equal numbers, \texttt{NaN} propagation (\texttt{NaN != NaN} is true!).
+  \item \textbf{Fixed-Point (\texttt{Qm.n}) on Cost/Power-Constrained MCUs Without FPU:}
+    Represents real value $x$ as scaled integer $X = \text{round}(x \cdot 2^n)$ (resolution $= 2^{-n}$):
+\begin{lstlisting}[language=C]
+/* Example: Signed Q7.8 in int16_t (1 sign + 7 integer + 8 fractional bits, scale = 256)
+ * Range: [-128.0, +127.99609375], Step: 1/256 = 0.00390625 */
+typedef int16_t q7_8_t;
+#define Q8_SHIFT 8
+
+/* Addition: scales match -> direct integer add (saturate on int16 overflow!) */
+static inline q7_8_t q7_8_add_sat(q7_8_t a, q7_8_t b) {
+    int32_t sum = (int32_t)a + (int32_t)b;
+    if (sum > INT16_MAX) return INT16_MAX;
+    if (sum < INT16_MIN) return INT16_MIN;
+    return (q7_8_t)sum;
+}
+
+/* Multiplication: (A * 2^8) * (B * 2^8) = (A*B) * 2^16 -> MUST widen to int32_t,
+ * add half-LSB (1 << 7) for round-to-nearest, then shift right by 8! */
+static inline q7_8_t q7_8_mul(q7_8_t a, q7_8_t b) {
+    int32_t prod = (int32_t)a * (int32_t)b;
+    prod += (1 << (Q8_SHIFT - 1));       /* Rounding bias */
+    int32_t res = prod >> Q8_SHIFT;
+    if (res > INT16_MAX) return INT16_MAX;
+    if (res < INT16_MIN) return INT16_MIN;
+    return (q7_8_t)res;
+}
+\end{lstlisting}
+\end{itemize}
+
+\section{The Big Four Embedded Communication Protocols}
+
+\begin{table}[h!]
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{l Y Y Y Y}
+\toprule
+\textbf{Attribute} & \textbf{UART} & \textbf{SPI} & \textbf{I2C} & \textbf{CAN Bus} \\
+\midrule
+\textbf{Sync / Clock} & \textbf{Asynchronous} (No clock wire; preset Baud rate within $\pm 2\text{--}3\%$) & \textbf{Synchronous} (\texttt{SCLK} driven by Master; 4 modes via \texttt{CPOL}/\texttt{CPHA}) & \textbf{Synchronous} (\texttt{SCL}; slave can hold \texttt{SCL} low = \emph{Clock Stretching}) & \textbf{Async Differential} (Bit-level sync on recessive-to-dominant edges) \\
+\addlinespace
+\textbf{Signals} & 2 wires: \texttt{TX}, \texttt{RX} (+ common \texttt{GND}) & 4+ wires: \texttt{MOSI, MISO, SCLK}, + 1 \texttt{CS/SS} per slave & 2 wires: \texttt{SDA, SCL} (\textbf{Open-Drain + Pull-Up Resistors!}) & 2 twisted-pair differential wires: \texttt{CAN\_H}, \texttt{CAN\_L} ($120\,\Omega$ term) \\
+\addlinespace
+\textbf{Duplex} & Full-Duplex & \textbf{Full-Duplex} (Simultaneous shift-register ring) & Half-Duplex & Half-Duplex Broadcast \\
+\addlinespace
+\textbf{Addressing / Topology} & 1-to-1 Point-to-Point & 1 Master, Multi-Slave (Hardware \texttt{CS} pin selects slave) & Multi-Master, Multi-Slave (\textbf{7-bit or 10-bit Slave Address} in frame + \texttt{ACK/NACK}) & Multi-Master \textbf{Message-Oriented} (11/29-bit \textbf{Message ID}; NO node addresses!) \\
+\addlinespace
+\textbf{Typical Speed} & $9.6\text{ kbps}\text{--}3\text{ Mbps}$ & \textbf{Fastest:} $10\text{--}80+\text{ Mbps}$ (short PCB traces) & $100\text{ kbps}$ (Std), $400\text{ kbps}$ (Fast), $3.4\text{ Mbps}$ (HS) & $1\text{ Mbps}$ (Classical 8B), $5\text{--}8\text{ Mbps}$ (CAN-FD 64B) \\
+\addlinespace
+\textbf{Error Check / Pros} & Optional 1-bit Parity; simplest debug log / GPS & No built-in ACK/CRC; ultra-fast ADCs, SD/Flash, displays & Hardware \texttt{ACK} bit every byte; minimal pins for 10+ board sensors & 15-bit CRC + ACK + Error counters + \textbf{Non-destructive bitwise arbitration} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{keybox}[: Deep Protocol Follow-Ups Interviewers Love Asking]
+\begin{enumerate}
+  \item \textbf{Why does I2C require external Pull-Up Resistors ($2.2\,\text{k}\Omega\text{--}4.7\,\text{k}\Omega$)?} I2C pins are \emph{Open-Drain} (transistors can only pull the line LOW to \texttt{GND}, never drive HIGH --- preventing short-circuit burnouts during multi-master collision!). Pull-up value is a trade-off: \emph{too large $R$} $\rightarrow$ slow $RC$ rise time violates fast-mode timing; \emph{too small $R$} $\rightarrow$ high current draw and pin can't sink below $V_{IL}$!
+  \item \textbf{How does CAN Bus resolve two ECUs transmitting at the exact same microsecond without corrupting data?} \textbf{Non-destructive bitwise arbitration!} On CAN, logic \texttt{0} is \emph{Dominant} (actively driven differential voltage) and logic \texttt{1} is \emph{Recessive} (floating). While transmitting the 11-bit Message ID MSB-first, every node monitors the bus: if Node A sends recessive \texttt{1} and reads back dominant \texttt{0} (driven by Node B), Node A immediately stops transmitting and becomes a receiver \emph{without a single bit of Node B's emergency brake frame being corrupted}! (\textbf{Lower numerical ID = Higher priority!})
+  \item \textbf{What are the 4 SPI Modes?} Defined by \textbf{\texttt{CPOL}} (idle clock level: \texttt{0}=Low, \texttt{1}=High) and \textbf{\texttt{CPHA}} (sampling edge: \texttt{0}=first/leading edge, \texttt{1}=second/trailing edge). Master and slave must configure matching \texttt{(CPOL, CPHA)}.
+\end{enumerate}
+\end{keybox}
+
+\section{Embedded Firmware System Design Case Studies}
+
+\subsection{Design 1: 1 kHz SPI Sensor Acquisition + Filter + Slow UART Telemetry}
+\emph{Prompt:} ``Read an SPI IMU/ADC strictly every $1\text{ ms}$, apply filtering, and stream logs over $115200$-baud UART without ever missing a $1\text{ ms}$ sample.''
+\begin{enumerate}
+  \item \textbf{Decouple Rates Across Priority Tiers:} $115200$ baud transmits only $\approx 11.5$ bytes/ms; synchronous \texttt{uart\_send()} inside the $1\text{ ms}$ loop would overrun the deadline!
+  \item \textbf{Hardware Timer / DRDY Trigger ($1\text{ kHz}$):} Hardware timer triggers non-blocking \textbf{SPI DMA} read. Completion ISR pushes raw sample into lock-free \texttt{spi\_rx\_ring} and notifies \texttt{ControlTask} (\texttt{Prio 3}) in $< 2\,\mu$s.
+  \item \textbf{Deterministic \texttt{ControlTask} (\texttt{Prio 3}):} Pops sample, runs $O(1)$ causal biquad filter (static state, zero \texttt{malloc}), executes control actuation, and pushes downsampled/binary packet into \texttt{uart\_tx\_ring} (non-blocking: if full, increments telemetry-drop diagnostic counter rather than blocking control!).
+  \item \textbf{Background \texttt{LoggerTask} (\texttt{Prio 1}) + UART TX DMA:} Feeds chunks from \texttt{uart\_tx\_ring} to UART DMA controller asynchronously while CPU sleeps in idle hook; hardware Watchdog verifies \texttt{ControlTask} 1 kHz liveness.
+\end{enumerate}
+
+\subsection{Design 2: Multiplexing $N$ Software Timers onto One Hardware Timer}
+Maintain active software timers \texttt{\{abs\_expiry\_tick, period, periodic, callback, arg\}} inside a \textbf{Min-Heap} keyed by \texttt{abs\_expiry\_tick} (or a sorted Delta-Queue). Configure the single hardware timer in dynamic one-shot compare mode set to \texttt{heap.top().abs\_expiry\_tick} (tickless idle --- saves battery!). When the hardware timer ISR fires, wake a high-priority \textbf{Timer Daemon Task} to execute expired user callbacks outside ISR context and re-push periodic timers with \texttt{abs\_expiry\_tick += period}.
+
+\subsection{Design 3: Fail-Safe Embedded Bootloader / OTA Firmware Update}
+Partition Flash into: (1) Immutable \textbf{Bootloader} (16 KB), (2) \textbf{Slot A} (Active App), (3) \textbf{Slot B} (Staging App), and (4) Non-volatile Metadata Sector. New firmware downloads into Slot B; Bootloader verifies \textbf{CRC-32 + cryptographic ECDSA/SHA-256 signature} on Slot B, sets state = \texttt{PENDING\_TEST}, boots Slot B, and starts Hardware Watchdog. Only after Slot B passes self-test does it mark \texttt{CONFIRMED}; if power dies mid-flash or Slot B crashes, WDT resets into Bootloader which automatically \textbf{rolls back to known-good Slot A}!
+
+% ============================================================================
+% MODULE 5: MATHWORKS ECOSYSTEM & MODEL-BASED DESIGN (MBD)
+% ============================================================================
+\chapter{MathWorks Ecosystem \& Model-Based Design (MBD)}
+
+Even if you have limited prior Simulink experience, understanding \textbf{how MathWorks products fit together in embedded engineering} gives you an enormous edge across Technical, GD, and Managerial rounds.
+
+\section{MATLAB Internals Every Systems Engineer Should Know}
+\begin{enumerate}
+  \item \textbf{Column-Major vs.\ Row-Major Memory Layout (Critical C/MATLAB Difference!):}
+    \begin{itemize}
+      \item \textbf{C / C++ / Python (NumPy default):} \textbf{Row-Major} --- elements of the same \emph{row} \texttt{A[r][0], A[r][1], ...} sit contiguously in RAM.
+      \item \textbf{MATLAB / Fortran:} \textbf{Column-Major} --- elements of the same \emph{column} \texttt{A(1,c), A(2,c), ...} sit contiguously in RAM!
+      \item \emph{Performance Impact:} In MATLAB (and generated column-major code), outer loop over \emph{columns} and inner loop over \emph{rows} maximizes CPU L1 spatial cache locality! Also note MATLAB uses \textbf{1-based indexing} vs.\ C's \textbf{0-based indexing}.
+    \end{itemize}
+  \item \textbf{Copy-on-Write (Lazy Copying):} Passing a large matrix \texttt{B = A} or passing \texttt{A} into a MATLAB function does \textbf{not} duplicate RAM immediately --- both share the underlying data buffer until a statement mutates \texttt{B(1,1) = 99}, triggering lazy allocation.
+  \item \textbf{Vectorization \& Preallocation:} Growing an array dynamically inside a loop (\texttt{x(end+1) = val}) reallocates and copies $O(N^2)$ bytes; always preallocate (\texttt{x = zeros(N, 1)}) and use vectorized matrix/logical operations (\texttt{y = x(x > 0)}) backed by multi-threaded BLAS/LAPACK C++/Assembly kernels.
+  \item \textbf{MEX Files:} Dynamically-loaded C/C++/Fortran subroutines compiled to callable MATLAB functions for hardware drivers or performance-critical custom algorithms.
+\end{enumerate}
+
+\section{Simulink, Stateflow \& Real-Time Code Generation Concepts}
+\begin{itemize}
+  \item \textbf{Simulink Solvers (Variable-Step vs.\ Fixed-Step):}
+    \begin{itemize}
+      \item \emph{Variable-Step Solvers (e.g., \texttt{ode45} Dormand-Prince, stiff \texttt{ode15s}):} Dynamically shrink/grow step size $\Delta t$ to control local integration error during desktop simulation. \textbf{Cannot be deployed directly to hard real-time embedded hardware} because execution rate is non-deterministic!
+      \item \emph{Fixed-Step Solvers (\texttt{Discrete} or \texttt{ode4} Runge-Kutta):} Step at a constant period $T_s$ driven by a hardware timer interrupt --- \textbf{mandatory for Embedded Coder C generation}!
+    \end{itemize}
+  \item \textbf{Algebraic Loops:} Occur when a block's output feeds directly back into its own input within the \emph{exact same time step} with direct feedthrough (no state/delay), forcing an iterative algebraic solver or preventing C code generation. \textbf{Fix:} Insert a discrete \textbf{Unit Delay ($z^{-1}$)} or remodel physical parasitic dynamics.
+  \item \textbf{Multi-Rate Systems \& Rate Transition Block:} When a fast $1\text{ ms}$ current-control loop exchanges signals with a slow $20\text{ ms}$ thermal-monitoring loop in preemptive multitasking, Simulink inserts deterministic \textbf{Rate Transition} double-buffers so a preemption mid-read never produces torn/inconsistent data.
+  \item \textbf{Stateflow:} Models reactive event-driven supervisory logic, mode switches, and fault-handling state machines (hierarchical states, parallel AND-states, \texttt{entry} / \texttt{during} / \texttt{exit} actions, temporal logic operators like \texttt{after(100, msec)}).
+\end{itemize}
+
+\section{The Model-Based Design (MBD) V-Model Toolchain}
+\begin{lstlisting}
+   DESIGN & SYNTHESIS (Left Arm of V)                 VERIFICATION & TESTING (Right Arm of V)
+  1. System Requirements (Requirements Toolbox) <---> Acceptance & System HIL Testing
+               |                                                    ^
+               v                                                    |
+  2. Executable Plant + Controller Model        <---> MIL (Model-in-the-Loop Simulation)
+     (MATLAB, Simulink, Stateflow, Simscape)          + Simulink Design Verifier (Formal Proof)
+               |                                                    ^
+               v                                                    |
+  3. Automatic Production C/C++ Generation      <---> SIL (Software-in-the-Loop on Host PC)
+     (Embedded Coder: step(), init(), MISRA-C)        + Polyspace Bug Finder & Code Prover
+               |                                                    ^
+               +------------------> PIL (Processor-in-the-Loop on Target MCU) ---+
+                                    Measures exact CPU cycles, stack & numeric equivalence!
+\end{lstlisting}
+
+\begin{keybox}[: Four Verification Acronyms \& Polyspace Color Codes]
+\begin{itemize}
+  \item \textbf{MIL (Model-in-the-Loop):} Controller model + Plant model simulated purely in Simulink floating/fixed-point on desktop to validate algorithm logic early before hardware exists.
+  \item \textbf{SIL (Software-in-the-Loop):} Generated production C code compiled for x86/ARM host and co-simulated against the Simulink plant to verify model-to-code numerical equivalence.
+  \item \textbf{PIL (Processor-in-the-Loop):} Generated C code cross-compiled and executed on the \textbf{actual target microcontroller} (via JTAG/UART link) to verify target compiler behavior, stack usage, and worst-case CPU cycle counts.
+  \item \textbf{HIL (Hardware-in-the-Loop):} Complete physical ECU wired to a real-time simulator (\textbf{Simulink Real-Time / Speedgoat}) emulating sensors, CAN buses, and plant physics at kHz rates to safely test fault injection (sensor short-circuits, extreme maneuvers) without risking physical vehicles!
+  \item \textbf{Polyspace Static Analysis:} \emph{Bug Finder} checks MISRA-C / CERT-C defects; \emph{Code Prover} uses formal \textbf{Abstract Interpretation} to classify operations into: \textbf{Green} (mathematically proven free of overflow/div-by-zero/out-of-bounds across \emph{all} execution paths), \textbf{Red} (definite runtime error), \textbf{Orange} (unproven boundary requiring review), and \textbf{Gray} (dead/unreachable code).
+\end{itemize}
+\end{keybox}
+
+% ============================================================================
+% MODULE 6: DSA & LIVE CODEPAIR TOP 20 MATHWORKS PROBLEMS
+% ============================================================================
+\chapter{Data Structures \& Live CodePair Top 20 Problems}
+
+\section{MathWorks OA \& CodePair Live-Coding Strategy}
+\begin{enumerate}
+  \item \textbf{Dual-Language OA Check:} In campus HackerRank OAs, verify immediately whether the two coding questions must be submitted in \textbf{two distinct programming languages} (e.g., Q1 in Python/Java, Q2 in C/C++).
+  \item \textbf{Structured 4-Step CodePair Dialogue:}
+    \begin{itemize}
+      \item \emph{Clarify ($1\text{--}2$ min):} Confirm input bounds, negative values, duplicates, empty/\texttt{NULL} inputs, and in-place mutation rules.
+      \item \emph{Propose \& Analyze ($2\text{--}3$ min):} State brute-force complexity first, then explain the optimal invariant + Time and Space Big-$O$ \emph{before} typing code.
+      \item \emph{Embedded Bonus Commentary:} Whenever writing recursion (Trees/Graphs), explicitly add: \emph{``Recursion uses $O(H)$ call-stack frames; on a stack-limited embedded MCU (e.g., 4 KB task stack), I would convert this to an iterative explicit queue/stack to prevent stack overflow.''}
+      \item \emph{Dry-Run ($2\text{--}3$ min):} Trace a small non-trivial test case and an edge case (\texttt{n=0}, \texttt{n=1}, cycle) line by line!
+    \end{itemize}
+\end{enumerate}
+
+\section{Top 20 High-Frequency MathWorks Problems (With Clean Code)}
+
+\subsection{Problem 1: Minimum Cost Tree From Leaf Values (LeetCode 1130 --- \#1 MathWorks Tag)}
+\textbf{Goal:} Given positive leaf array \texttt{arr} in in-order traversal where each non-leaf node equals \texttt{(max leaf in left) * (max leaf in right)}, minimize the sum of all non-leaf nodes.\\
+\textbf{Optimal Insight ($O(N)$ Time, $O(N)$ Space --- Monotonic Decreasing Stack):} Merging adjacent valleys eliminates the smaller leaf forever at cost $\text{smaller} \times \min(\text{left\_neighbor}, \text{right\_neighbor})$. Always greedily eliminate local minima first!
+\begin{lstlisting}[language=Python]
+def mctFromLeafValues(arr: list[int]) -> int:
+    total_cost = 0
+    stack = [float('inf')]          # Sentinel prevents empty-stack checks
+    for x in arr:
+        while stack[-1] <= x:
+            mid = stack.pop()
+            total_cost += mid * min(stack[-1], x)
+        stack.append(x)
+    while len(stack) > 2:
+        total_cost += stack.pop() * stack[-1]
+    return total_cost
+\end{lstlisting}
+
+\subsection{Problem 2: Rotate $N \times N$ Matrix $90^\circ$ Clockwise In-Place \& Reshape Matrix}
+\textbf{Complexity:} $O(N^2)$ Time, $O(1)$ Extra Space. (\emph{Counter-clockwise $90^\circ$:} Transpose, then reverse each \emph{column}!)
+\begin{lstlisting}[language=C]
+/* 1D-to-2D Reshape Index Formula (Old R1xC1 -> New R2xC2, valid iff R1*C1 == R2*C2):
+ * linear_idx = r * C1 + c  ===>  new_r = linear_idx / C2,  new_c = linear_idx % C2 */
+
+void rotate_90_clockwise(int **mat, int n) {
+    /* Step 1: Transpose in-place across main diagonal (j > i) */
+    for (int i = 0; i < n; i++) {
+        for (int j = i + 1; j < n; j++) {
+            int tmp = mat[i][j]; mat[i][j] = mat[j][i]; mat[j][i] = tmp;
+        }
+    }
+    /* Step 2: Reverse every row horizontally */
+    for (int i = 0; i < n; i++) {
+        for (int l = 0, r = n - 1; l < r; l++, r--) {
+            int tmp = mat[i][l]; mat[i][l] = mat[i][r]; mat[i][r] = tmp;
+        }
+    }
+}
+\end{lstlisting}
+
+\subsection{Problem 3 \& 4: Reverse Linked List (LC 206) \& Reverse Nodes in $k$-Group (LC 25)}
+\textbf{Complexity:} $O(N)$ Time, $O(1)$ Auxiliary Space. Favorite C pointer-manipulation test!
+\begin{lstlisting}[language=C]
+struct ListNode { int val; struct ListNode *next; };
+
+struct ListNode* reverseList(struct ListNode* head) {
+    struct ListNode *prev = NULL, *curr = head;
+    while (curr != NULL) {
+        struct ListNode *nxt = curr->next;
+        curr->next = prev;
+        prev = curr;
+        curr = nxt;
+    }
+    return prev;
+}
+
+struct ListNode* reverseKGroup(struct ListNode* head, int k) {
+    struct ListNode dummy = {0, head};
+    struct ListNode *group_prev = &dummy;
+    while (1) {
+        struct ListNode *kth = group_prev;
+        for (int i = 0; i < k && kth != NULL; i++) kth = kth->next;
+        if (kth == NULL) break; /* Fewer than k nodes left -> keep original order */
+
+        struct ListNode *group_next = kth->next;
+        struct ListNode *prev = group_next, *curr = group_prev->next;
+        while (curr != group_next) {
+            struct ListNode *tmp = curr->next;
+            curr->next = prev;
+            prev = curr;
+            curr = tmp;
+        }
+        struct ListNode *old_head = group_prev->next;
+        group_prev->next = kth;
+        group_prev = old_head;
+    }
+    return dummy.next;
+}
+\end{lstlisting}
+
+\subsection{Problem 5: Linked List Cycle \& Exact Cycle Entry Node (LC 141 / 142)}
+\textbf{Floyd's Proof:} Let distance from head to cycle entry be $L$, entry to meeting point be $x$, and cycle length be $C$. Since fast moves $2\times$ slow: $2(L + x) = L + x + mC \implies L = mC - x$. Resetting one pointer to \texttt{head} and advancing both by $1$ step meets precisely at the cycle entry in $L$ steps ($O(N)$ time, $O(1)$ space)!
+\begin{lstlisting}[language=C]
+struct ListNode *detectCycle(struct ListNode *head) {
+    struct ListNode *slow = head, *fast = head;
+    while (fast != NULL && fast->next != NULL) {
+        slow = slow->next;
+        fast = fast->next->next;
+        if (slow == fast) {
+            struct ListNode *entry = head;
+            while (entry != slow) { entry = entry->next; slow = slow->next; }
+            return entry;
+        }
+    }
+    return NULL;
+}
+\end{lstlisting}
+
+\subsection{Problem 6: Merge $k$ Sorted Lists (LC 23)}
+Push the head of each non-empty list into a \textbf{Min-Heap} of size $\le k$. Repeatedly pop smallest node, append to \texttt{tail}, and push \texttt{node.next} if non-null. \textbf{Complexity:} $O(N \log k)$ Time, $O(k)$ Heap Space (or iterative pairwise divide-and-conquer merge in $O(1)$ heap space!).
+
+\subsection{Problem 7: Valid Parentheses (LC 20) \& Queue Using Two Stacks (LC 232)}
+\begin{lstlisting}[language=Python]
+class MyQueue:
+    def __init__(self):
+        self.in_stk, self.out_stk = [], []
+
+    def push(self, x: int) -> None:
+        self.in_stk.append(x)               # O(1) worst-case
+
+    def pop(self) -> int:
+        self.peek()
+        return self.out_stk.pop()           # O(1) amortized!
+
+    def peek(self) -> int:
+        if not self.out_stk:                # Transfer ONLY when out_stk is empty!
+            while self.in_stk:
+                self.out_stk.append(self.in_stk.pop())
+        return self.out_stk[-1]
+\end{lstlisting}
+
+\subsection{Problem 8: LRU Cache (LC 146 --- Classic $O(1)$ Low-Level Design)}
+Combine a \textbf{Hash Map} (\texttt{key -> Node*}) with a \textbf{Doubly Linked List} bounded by dummy \texttt{head} (LRU) and \texttt{tail} (MRU) sentinels so \texttt{get} and \texttt{put} run in strict $O(1)$ time with zero \texttt{NULL}-branch bugs:
+\begin{lstlisting}[language=Python]
+class Node:
+    __slots__ = ("k", "v", "prev", "next")
+    def __init__(self, k=0, v=0):
+        self.k, self.v, self.prev, self.next = k, v, None, None
+
+class LRUCache:
+    def __init__(self, capacity: int):
+        self.cap = capacity
+        self.map = {}
+        self.head, self.tail = Node(), Node()   # head.next = LRU, tail.prev = MRU
+        self.head.next, self.tail.prev = self.tail, self.head
+
+    def _remove(self, node: Node) -> None:
+        node.prev.next, node.next.prev = node.next, node.prev
+
+    def _insert_mru(self, node: Node) -> None:
+        prev_mru = self.tail.prev
+        prev_mru.next = self.tail.prev = node
+        node.prev, node.next = prev_mru, self.tail
+
+    def get(self, key: int) -> int:
+        if key not in self.map: return -1
+        node = self.map[key]
+        self._remove(node)
+        self._insert_mru(node)
+        return node.v
+
+    def put(self, key: int, value: int) -> None:
+        if key in self.map:
+            self._remove(self.map[key])
+        node = Node(key, value)
+        self.map[key] = node
+        self._insert_mru(node)
+        if len(self.map) > self.cap:
+            lru = self.head.next
+            self._remove(lru)
+            del self.map[lru.k]
+\end{lstlisting}
+
+\subsection{Problem 9: Number of Islands (LC 200) \& Max Area of Island (LC 695)}
+Use \textbf{iterative BFS} (deque) to mark visited land cells \texttt{'1' -> '0'} immediately upon enqueueing (prevents duplicate queue entries and avoids $O(R \cdot C)$ recursion stack overflow!):
+\begin{lstlisting}[language=Python]
+from collections import deque
+
+def numIslands(grid: list[list[str]]) -> int:
+    rows, cols = len(grid), len(grid[0])
+    islands = 0
+    for r in range(rows):
+        for c in range(cols):
+            if grid[r][c] == '1':
+                islands += 1
+                grid[r][c] = '0'
+                q = deque([(r, c)])
+                while q:
+                    cr, cc = q.popleft()
+                    for dr, dc in ((1,0), (-1,0), (0,1), (0,-1)):
+                        nr, nc = cr + dr, cc + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == '1':
+                            grid[nr][nc] = '0'
+                            q.append((nr, nc))
+    return islands
+\end{lstlisting}
+
+\subsection{Problem 10: Task Scheduler With Cooldown (LC 621)}
+Given task array and cooldown $n$ between identical tasks, let $f_{\max}$ be the highest task count and $k_{\max}$ be the number of tasks tied at $f_{\max}$. Frame layout gives $O(N)$ solution:
+\[
+  \text{Intervals} = \max\!\Big(\text{len(tasks)},\; (f_{\max} - 1)(n + 1) + k_{\max}\Big).
+\]
+
+\subsection{Problem 11: Counting Bits $0..N$ (LC 338) \& Two Non-Repeating Numbers (LC 260)}
+\begin{itemize}
+  \item \textbf{Counting Bits in $O(N)$:} \texttt{dp[i] = dp[i >> 1] + (i \& 1)} (or \texttt{dp[i \& (i - 1)] + 1}).
+  \item \textbf{Two Unique Numbers Where All Others Appear Twice ($O(N)$ time, $O(1)$ space):}
+    XOR all elements to get $X = a \oplus b \neq 0$. Isolate rightmost differing bit \texttt{diff = X \& (-X)}. Partition array into two buckets testing \texttt{(num \& diff) != 0} and XOR each bucket separately to recover $a$ and $b$!
+\end{itemize}
+
+\subsection{Problem 12 \& 13: Validate BST (LC 98), Verify Preorder BST (LC 255) \& Right-Side View}
+\begin{lstlisting}[language=Python]
+def isValidBST(root) -> bool:
+    def dfs(node, low, high):
+        if not node: return True
+        if not (low < node.val < high): return False
+        return dfs(node.left, low, node.val) and dfs(node.right, node.val, high)
+    return dfs(root, float('-inf'), float('inf'))
+
+def verifyPreorder(preorder: list[int]) -> bool:
+    low_bound = float('-inf')
+    stack = []
+    for x in preorder:
+        if x < low_bound: return False
+        while stack and stack[-1] < x:
+            low_bound = stack.pop()     # Entering right subtree of popped ancestor!
+        stack.append(x)
+    return True
+\end{lstlisting}
+\emph{Binary Tree Right-Side View (LC 199):} Run BFS level-by-level (\texttt{level\_size = len(q)}) and record the last node (\texttt{i == level\_size - 1}) of each depth level in $O(N)$!
+
+\subsection{Problem 14 \& 15: Sliding Window Substring (LC 3), Group Anagrams (LC 49) \& Palindromes (LC 5/647)}
+\begin{itemize}
+  \item \textbf{Longest Substring Without Repeating Characters (LC 3):} Maintain \texttt{last\_seen[ch]} index map and window start \texttt{left = max(left, last\_seen[ch] + 1)} in $O(N)$ time, $O(|\Sigma|)$ space.
+  \item \textbf{Group Anagrams (LC 49):} Use 26-element character count tuple \texttt{tuple(cnt)} as dictionary key ($O(N \cdot L)$, faster than sorting each string $O(N \cdot L \log L)$).
+  \item \textbf{Palindromic Substrings / Longest Palindromic Substring (LC 5 / 647):} Expand two pointers outward around all $2N - 1$ centers (\texttt{(i, i)} odd-length and \texttt{(i, i+1)} even-length) in $O(N^2)$ time and \textbf{$O(1)$ space}!
+\end{itemize}
+
+\subsection{Problem 16 \& 17: Grid DP (LC 62/63) \& House Robber / Max Difference}
+\begin{lstlisting}[language=Python]
+# Unique Paths II (with obstacles == 1) in O(R*C) time and O(C) 1D space:
+def uniquePathsWithObstacles(grid: list[list[int]]) -> int:
+    cols = len(grid[0])
+    dp = [0] * cols
+    dp[0] = 1 if grid[0][0] == 0 else 0
+    for row in grid:
+        for c in range(cols):
+            if row[c] == 1:
+                dp[c] = 0
+            elif c > 0:
+                dp[c] += dp[c - 1]
+    return dp[-1]
+
+# House Robber in O(N) time and O(1) space:
+def rob(nums: list[int]) -> int:
+    prev2, prev1 = 0, 0
+    for x in nums:
+        prev2, prev1 = prev1, max(prev1, prev2 + x)
+    return prev1
+\end{lstlisting}
+
+\subsection{Problem 18, 19 \& 20: Two-Heap Workers (LC 2462), Binary Search on Answer \& Union-Find (LC 1319)}
+\begin{lstlisting}[language=Python]
+# LC 1319: Minimum Cable Moves to Connect Network (Disjoint Set Union-Find, O(N alpha(N)))
+def makeConnected(n: int, connections: list[list[int]]) -> int:
+    if len(connections) < n - 1:
+        return -1                       # Tree on n vertices requires at least n - 1 edges!
+    parent = list(range(n))
+    rank = [0] * n
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]   # Iterative path halving (zero recursion!)
+            x = parent[x]
+        return x
+    comps = n
+    for u, v in connections:
+        ru, rv = find(u), find(v)
+        if ru != rv:
+            if rank[ru] < rank[rv]: ru, rv = rv, ru
+            parent[rv] = ru
+            if rank[ru] == rank[rv]: rank[ru] += 1
+            comps -= 1
+    return comps - 1
+\end{lstlisting}
+\begin{itemize}
+  \item \textbf{Total Cost to Hire K Workers (LC 2462):} Maintain \texttt{left\_min\_heap} (first $C$ items) and \texttt{right\_min\_heap} (last $C$ items) with pointers \texttt{l <= r}; pop smaller top $k$ times and refill from \texttt{costs[l]} or \texttt{costs[r]}.
+  \item \textbf{Count Subarrays With Fixed Bounds $[minK, maxK]$ (LC 2444):} Track \texttt{last\_min}, \texttt{last\_max}, and \texttt{last\_bad} (element $< minK$ or $> maxK$) in 1 pass; at index $i$, add $\max(0,\; \min(\text{last\_min}, \text{last\_max}) - \text{last\_bad})$.
+\end{itemize}
+
+% ============================================================================
+% MODULE 7: PPT, GROUP DISCUSSION, MANAGERIAL & HR PLAYBOOK
+% ============================================================================
+\chapter{PPT, Group Discussion (GD), Managerial \& HR Playbook}
+
+Many technically brilliant candidates get eliminated in MathWorks' \textbf{Group Discussion} or \textbf{Managerial Round} because they misunderstand the \textbf{EDG culture} or treat EDG like a generic software developer job. Master every framework below.
+
+\section{The Pre-Placement Talk (PPT) \& MathWorks Core Values}
+\begin{tipbox}[: The \#1 Campus Rule --- Take Notes During the PPT!]
+MathWorks panelists explicitly ask in GD, Managerial, and HR: \emph{``What stood out to you from our Pre-Placement Talk today?''} Write down: (1) Presenter names and how they transitioned from EDG into permanent teams, (2) exact product demos shown, and (3) how they describe the EDG learning curve.
+\end{tipbox}
+
+\textbf{MathWorks Core Values (``The Rational Workplace''):}
+\begin{itemize}
+  \item \textbf{Rational Workplace:} Technical and business decisions are driven by \emph{evidence, sound engineering analysis, and open debate of ideas} --- never office politics, ego, or seniority.
+  \item \textbf{Continuous Improvement:} Iterating on processes, code quality, and personal growth.
+  \item \textbf{Collaboration \& Respect:} Cross-team peer reviews, constructive feedback, and shared credit.
+  \item \textbf{Integrity \& Credibility:} Honesty about technical limitations, schedules, and defects.
+\end{itemize}
+
+\section{Group Discussion (GD) Elimination Playbook \& 10 Real Campus Topics}
+
+\subsection{How MathWorks Runs Campus GDs \& Phrase Templates}
+MathWorks GDs typically run for \textbf{15--20 minutes} in batches of \textbf{6--10 candidates}. Often the moderator gives each candidate \textbf{60 seconds sequentially} for an opening stance, followed by \textbf{10 minutes of open moderated discussion}, and a brief wrap-up.
+\begin{itemize}
+  \item \textbf{Opening Hook (40--45 sec):} \emph{``To structure this topic, we can view it across two complementary dimensions: technical engineering rigor and customer-facing impact. As mentioned in today's PPT, [cite 1 specific PPT detail]...''}
+  \item \textbf{Mid-Discussion Entry (Speak 2--3 crisp times, 30--40 sec each):} \emph{``Adding to [Peer's Name]'s point on [X], another practical angle in embedded/production systems is [Y]...''}
+  \item \textbf{Respectful Counter-Point (Rational Workplace Style):} \emph{``[Peer's Name] raised a valid point about speed; at the same time, in safety-critical domains like automotive code generation, we also have to weigh determinism and verification cost...''}
+  \item \textbf{Inviting a Quiet Peer (Bonus Leadership Signal):} \emph{``We have covered internal R\&D well --- [Quiet Peer's Name], what are your thoughts on the customer-workflow side?''}
+  \item \textbf{Instant Elimination Traps:} Interrupting/speaking over peers, turning a collaborative discussion into a heated debate, staying silent until the final 2 minutes, or calling technical support ``grunt work'' / ``something to get past quickly.''
+\end{itemize}
+
+\subsection{All 10 Real MathWorks Campus GD Questions (With Ready-to-Speak Points)}
+
+\begin{enumerate}[leftmargin=1.5em, itemsep=6pt]
+  \item \textbf{Topic 1 (\emph{\#1 Most Asked --- $\sim 60\%$ of Batches!}): ``What is your understanding of the EDG program, what excites you, what challenges do you foresee, and how will you overcome them?''}
+    \begin{itemize}
+      \item \emph{Understanding \& Excitement:} Dual-track onboarding combining advanced global customer engineering support with internal R\&D project rotations; builds broad product mastery across MATLAB/Simulink/Embedded toolchains before choosing a permanent team based on proven fit.
+      \item \emph{Real Challenges:} (a) Context-switching between time-sensitive customer debugging and deep multi-week project coding, and (b) steep initial learning curve across unfamiliar engineering domains.
+      \item \emph{How to Overcome:} Time-boxing, proactive communication with mentors/managers, documenting reusable Minimal Reproducible Examples (MREs), and leaning on MathWorks' collaborative peer-help culture.
+    \end{itemize}
+
+  \item \textbf{Topic 2: ``Skills required to survive and grow in the corporate world, and how EDG bridges the campus-to-corporate gap.''}
+    \begin{itemize}
+      \item \emph{Key Points:} In college, problems have clean boundaries and single-author scripts; in industry, code lives for decades across 100+ engineers. Essential skills: \textbf{reading/debugging unfamiliar codebases}, \textbf{automated testing}, \textbf{clear written/verbal communication}, \textbf{empathy for end-users}, and \textbf{receiving code-review feedback without ego}. EDG trains all five simultaneously.
+    \end{itemize}
+
+  \item \textbf{Topic 3: ``Generalist (rotational exposure early in career) vs.\ Specialist (immediate deep team placement).''}
+    \begin{itemize}
+      \item \emph{Balanced Synthesis (T-Shaped Engineer!):} Pure generalists risk lacking deep implementation rigor; pure day-1 specialists risk ``tunnel vision'' (optimizing a local module while breaking downstream customer workflows). Starting broad (horizontal bar of the \textbf{T}) to see how toolboxes connect, then specializing deeply (vertical stem of the \textbf{T}) produces stronger system architects.
+    \end{itemize}
+
+  \item \textbf{Topic 4: ``Teamwork vs.\ Individual Contribution in complex engineering projects.''}
+    \begin{itemize}
+      \item \emph{Key Points:} False dichotomy --- great engineering requires \textbf{both}: deep uninterrupted individual ownership (writing a lock-free driver or proving an algorithm) \emph{paired with} tight team interfaces (API contracts, design reviews, CI integration, cross-domain feedback between controls, compiler, and QA engineers).
+    \end{itemize}
+
+  \item \textbf{Topic 5: ``Bridging Academic Research (M.Tech/PhD) and Commercial Production Software.''}
+    \begin{itemize}
+      \item \emph{Key Points:} Academic research optimizes for \emph{novelty on benchmark datasets} (happy-path proof-of-concept); commercial tools optimize for \emph{reliability on the $0.1\%$ corner cases} (backward compatibility, memory determinism, Numerical NaN/overflow safety, clear error messages, MISRA/ISO qualification). Research rigor + software engineering discipline is the sweet spot.
+    \end{itemize}
+
+  \item \textbf{Topic 6: ``Should core R\&D developers interact directly with customers, or keep a wall between Support and Dev?''}
+    \begin{itemize}
+      \item \emph{Key Points:} Strict walls breed features nobody asked for and slow bug reproduction. Structured developer-customer exposure builds \textbf{product empathy}, surfaces real-world hardware/solver edge cases early, and improves documentation/UX --- provided time is protected via structured rotations (exactly why EDG exists!).
+    \end{itemize}
+
+  \item \textbf{Topic 7: ``Generative AI \& Coding Assistants: Will they replace software/embedded engineers or empower them?''}
+    \begin{itemize}
+      \item \emph{Key Points:} AI accelerates boilerplate, unit-test scaffolding, and prototype exploration, \textbf{but cannot own safety liability}! In embedded/control systems, hallucinated pointer arithmetic, subtle race conditions, or missed WCET deadlines can crash physical hardware. Engineers shift \emph{up} toward formal specification, architecture, simulation verification, and safety sign-off.
+    \end{itemize}
+
+  \item \textbf{Topic 8: ``Virtual Simulation (Model-Based Design) vs.\ Physical Hardware Prototyping.''}
+    \begin{itemize}
+      \item \emph{Key Points:} ``Shift-left'' verification: finding a control-law bug in desktop MIL/SIL simulation costs minutes; finding it on a physical vehicle/aircraft prototype costs millions and risks safety. However, models are only as good as plant fidelity (sensor noise, bus jitter, thermal drift), so \textbf{PIL and HIL} remain indispensable before release.
+    \end{itemize}
+
+  \item \textbf{Topic 9: ``Speed to Market (Move Fast) vs.\ Zero-Defect Quality in Engineering Software.''}
+    \begin{itemize}
+      \item \emph{Key Points:} ``Move fast and break things'' works for social-media UI buttons, \textbf{never} for flight controllers or medical/automotive code generators. Speed in high-integrity software comes from \textbf{automated CI regression suites, static analysis (Polyspace), and modular design} --- catching bugs automatically in minutes rather than cutting verification corners.
+    \end{itemize}
+
+  \item \textbf{Topic 10 (\emph{Nuance Trap!}): ``Open-Source Tools (Python/C/Rust) vs.\ Commercial Platforms (MATLAB/Simulink).''}
+    \begin{itemize}
+      \item \emph{Winning Stance --- Co-existence \& Interoperability (NEVER bash either!):} Open-source ecosystems excel at rapid ML research, web services, and general scripting; integrated commercial platforms provide \textbf{unified multi-domain physical modeling, guaranteed backward support, certified ISO 26262 / DO-178C code generation, and formal verification}. Modern workflows combine both seamlessly (e.g., importing PyTorch/ONNX models into Simulink and generating MISRA-C for embedded ECUs!).
+    \end{itemize}
+\end{enumerate}
+
+\section{Mastering the 5 Make-or-Break Managerial \& HR Questions}
+
+\subsection{1. ``What is your understanding of EDG, and why EDG over a direct SDE role?''}
+\textbf{Winning Framework:}
+\begin{itemize}
+  \item Show accurate understanding: EDG blends \textbf{real-world customer engineering troubleshooting} (helping R\&D engineers at automotive, aerospace, semiconductor, and robotics companies solve hard MATLAB/Simulink/Embedded Coder issues) with \textbf{internal development/project collaborations} across teams before transitioning into a permanent R\&D or specialized team.
+  \item Explain \emph{why that structure accelerates growth}: Direct entry locks a fresh graduate into one micro-component on Day 1 without knowing how customers actually use the product. EDG builds \textbf{breadth across the entire toolchain}, sharpens root-cause isolation across unfamiliar codebases, and lets both you and hiring teams find a high-conviction long-term match based on real project work.
+\end{itemize}
+
+\subsection{2. ``Are you genuinely comfortable spending $\sim 50\%$ of your time on technical customer support?''}
+\textbf{Winning Framework:} Answer with an unequivocal, enthusiastic \textbf{``Yes''} backed by engineering logic:
+\begin{itemize}
+  \item MathWorks users are \emph{not} consumer end-users asking basic IT questions --- they are PhD/controls/firmware engineers hitting subtle compiler, solver, real-time target, or code-generation corner cases.
+  \item Distilling a messy customer system down to a \textbf{Minimal Reproducible Example (MRE)}, diagnosing whether it is a user modeling issue or a product bug, and communicating clearly builds deep product intuition faster than any textbook.
+\end{itemize}
+
+\subsection{3. ``Given your advanced degree (Dual / Masters / PhD), why join industry instead of academic research?''}
+\textbf{Winning Framework:}
+\begin{itemize}
+  \item Graduate school trained you to break down ambiguous, mathematically deep problems from first principles.
+  \item What motivates you most long-term is \textbf{engineering impact at scale}: turning rigorous algorithms and verification techniques into rock-solid, tested commercial tools relied upon daily by thousands of production engineers worldwide. MathWorks sits uniquely at the intersection of mathematical depth and production software rigor.
+\end{itemize}
+
+\subsection{4. ``Suppose an urgent customer escalation arrives on the exact afternoon your internal dev project demo is due. How do you handle it?''}
+\textbf{Winning Situational Steps (Tests Time Management + Transparency):}
+\begin{enumerate}
+  \item \textbf{Triage Severity Quickly (15 mins):} Assess customer production impact, check whether a known workaround exists, and capture diagnostic logs.
+  \item \textbf{Communicate Proactively \& Early (No Silent Slipping!):} Immediately update both your internal project mentor and your EDG manager with concrete time estimates rather than surprising them at the deadline.
+  \item \textbf{Unblock \& Delegate/Collaborate:} Provide an immediate safe workaround or status update to the customer, pull in a domain specialist if needed, and negotiate whether scoping the internal demo to core verified features or shifting by 24 hours is the rational trade-off.
+\end{enumerate}
+
+\subsection{5. Structuring Every Behavioral Story With STAR}
+Prepare 5 concise ($90\text{--}120$ second) stories using \textbf{S}ituation ($15\%$) $\rightarrow$ \textbf{T}ask ($15\%$) $\rightarrow$ \textbf{A}ction ($50\%$ --- \emph{what YOU specifically analyzed, coded, benchmarked, or communicated}) $\rightarrow$ \textbf{R}esult ($20\%$ --- \emph{quantified outcome + lesson learned}):
+\begin{itemize}
+  \item \textbf{Conflict / Technical Disagreement:} Emphasize \emph{Rational Workplace} behavior --- never personal friction; built a small prototype/benchmark to compare both approaches objectively with data!
+  \item \textbf{Hard Bug / Failure:} Emphasize systematic binary-search isolation, adding automated regression unit tests afterward so that class of bug could never recur.
+  \item \textbf{Constructive Feedback Received:} Share genuine technical/communication feedback (e.g., over-engineering early before aligning on interface specs, or diving into low-level details before giving a high-level summary), the habit you changed, and measurable improvement.
+  \item \textbf{Location Question (Bengaluru vs.\ Hyderabad):} Express genuine openness and flexibility toward whichever center best aligns with the Embedded Systems teams.
+\end{itemize}
+
+\section{Smart Questions to Ask Your Interviewers at the End}
+\begin{enumerate}
+  \item \emph{(Technical Round):} ``For engineers joining EDG in the Embedded Systems track, what kinds of internal project collaborations do they typically pick up in their first year --- for example around Embedded Coder, hardware support packages, or verification tools?''
+  \item \emph{(Managerial Round):} ``Looking at engineers who have thrived in EDG and transitioned smoothly into permanent R\&D teams here in India, what habits set them apart in their first six months?''
+  \item \emph{(Domain Curiosity):} ``How are teams at MathWorks seeing static verification and formal methods evolve alongside newer AI-assisted workflows in Model-Based Design?''
+\end{enumerate}
+
+% ============================================================================
+% MODULE 8: INTERVIEW-MORNING RAPID CHEAT SHEET & RESOURCE LINKS
+% ============================================================================
+\chapter{Final Morning Rapid Cheat Sheet \& Study Links}
+
+\section{30-Minute Pre-Interview Rapid Memory Check}
+
+\begin{tcolorbox}[colback=codebg, colframe=mwslate, title={1. Embedded C \& Memory Invariants}, fonttitle=\bfseries, breakable]
+\begin{itemize}
+  \item \textbf{Memory Map:} \texttt{.text/\allowbreak.rodata} (Flash) $\mid$ \texttt{.data} (non-zero globals/statics: stored in Flash, copied to SRAM in \texttt{Reset\_Handler}) $\mid$ \texttt{.bss} (zero/uninit globals/statics: zeroed in SRAM at boot) $\mid$ \textbf{Heap} (grows up; avoided in hard real-time due to fragmentation \& unbounded WCET) $\mid$ \textbf{Stack} (grows down; fast $O(1)$ LIFO).
+  \item \textbf{\texttt{volatile}:} Disables compiler register-caching \& dead-load removal for MMIO registers and ISR flags. \textbf{Does NOT guarantee atomicity or multicore memory barriers!}
+  \item \textbf{Read-Only Hardware Status Register at \texttt{0x4002C000}:}
+        \texttt{const volatile uint32\_t * const pReg = (const volatile uint32\_t *)0x4002C000U;}
+  \item \textbf{\texttt{static}:} Inside function = persistent \texttt{.data/.bss} lifetime (breaks reentrancy if mutated!); at file scope = internal linkage (private to current \texttt{.c} translation unit).
+  \item \textbf{Endianness (\texttt{0x12345678} at \texttt{0x1000}):} Little-Endian (ARM/x86/RISC-V) stores LSB \texttt{0x78} at \texttt{0x1000}; Big-Endian (Network order) stores MSB \texttt{0x12} at \texttt{0x1000}.
+  \item \textbf{Essential Unsigned Bit Tricks:} Set \texttt{x |= (1U<<k)}; Clear \texttt{x \&= \textasciitilde(1U<<k)}; Toggle \texttt{x \^{}= (1U<<k)}; Power-of-2 \texttt{x != 0 \&\& (x \& (x-1U)) == 0}; Clear lowest set bit \texttt{x \&= (x-1U)}; Isolate lowest set bit \texttt{x \& (\textasciitilde x + 1U)}.
+\end{itemize}
+\end{tcolorbox}
+
+\begin{tcolorbox}[colback=codebg, colframe=mwblue, title={2. OS, Concurrency, RTOS \& Cache Coherence}, fonttitle=\bfseries, breakable]
+\begin{itemize}
+  \item \textbf{Mutex vs.\ Binary Semaphore:} Mutex has \textbf{Ownership} + \textbf{Priority Inheritance} (never call in ISR; used for mutual exclusion). Binary Semaphore has \textbf{no owner} (\textbf{ISR-safe} via \texttt{GiveFromISR}; used for event signaling).
+  \item \textbf{Priority Inversion:} Low holds mutex $\rightarrow$ High blocks on mutex $\rightarrow$ unrelated Medium preempts Low! Fixed by \textbf{Priority Inheritance} (boost Low to High's priority until unlock) or \textbf{Priority Ceiling}.
+  \item \textbf{ISR Rules:} Never sleep/block, never lock mutex, never \texttt{malloc}/\texttt{free}, never \texttt{printf}. Keep Top-Half $< 2\,\mu$s (push to lock-free power-of-2 Ring Buffer + signal Bottom-Half task).
+  \item \textbf{RMS vs.\ EDF:} Rate Monotonic (shorter $T_i \Rightarrow$ higher static priority; sufficient bound $\sum C_i/T_i \le n(2^{1/n}-1) \to 69.3\%$). Earliest Deadline First (dynamic closest deadline; optimal up to $\sum C_i/T_i \le 100\%$).
+  \item \textbf{DMA + Cache:} \textbf{Clean/Flush} Data Cache before DMA TX (RAM $\to$ Peripheral); \textbf{Invalidate} Data Cache before CPU reads DMA RX (Peripheral $\to$ RAM).
+\end{itemize}
+\end{tcolorbox}
+
+\begin{tcolorbox}[colback=codebg, colframe=mwteal, title={3. Protocols, Signals, Control \& MathWorks MBD}, fonttitle=\bfseries, breakable]
+\begin{itemize}
+  \item \textbf{UART:} Async, 2 wires (\texttt{TX/RX}), full-duplex, 1-to-1, matched baud rate.
+  \item \textbf{SPI:} Sync, 4+ wires (\texttt{MOSI/MISO/SCLK/CS}), full-duplex, fastest PCB bus, 4 modes (\texttt{CPOL/CPHA}).
+  \item \textbf{I2C:} Sync, 2 open-drain wires (\texttt{SDA/SCL} + pull-ups), half-duplex, 7/10-bit addr + \texttt{ACK/NACK}.
+  \item \textbf{CAN:} 2 differential wires (\texttt{CAN\_H/CAN\_L}), message-ID broadcast, non-destructive bitwise arbitration (Dominant \texttt{0} beats Recessive \texttt{1} $\Rightarrow$ lower ID wins!).
+  \item \textbf{DSP/Control:} Nyquist $f_s > 2 f_{\max}$ + analog anti-aliasing LPF; FIR (always stable, linear phase) vs.\ IIR (low order/latency, watch fixed-point pole stability); PID ($K_p$ speed, $K_i$ zero steady-state error + anti-windup clamp, $K_d$ damping + LPF on $-y$).
+  \item \textbf{MathWorks MBD:} MATLAB is \textbf{1-indexed \& Column-Major} (C is 0-indexed \& Row-Major); Fixed-step solvers for Embedded Coder MISRA-C generation; MIL $\rightarrow$ SIL $\rightarrow$ PIL $\rightarrow$ HIL; Polyspace Code Prover colors (\textbf{Green} proven safe, \textbf{Red} definite bug, \textbf{Orange} unproven check, \textbf{Gray} dead code).
+\end{itemize}
+\end{tcolorbox}
+
+\section{Curated Reference Links for Further Reading}
+\begin{itemize}
+  \item \textbf{MathWorks EDG Masters/PhD Official Portal:} \url{https://in.mathworks.com/company/jobs/students/edg-masters-phd.html}
+  \item \textbf{Model-Based Design, Embedded Coder \& Polyspace:} \url{https://in.mathworks.com/solutions/model-based-design.html}, \url{https://in.mathworks.com/products/embedded-coder.html}, \url{https://in.mathworks.com/products/polyspace.html}
+  \item \textbf{Campus Interview Archives:} \url{https://www.geeksforgeeks.org/tag/mathworks/} and \url{https://leetcode.com/discuss/interview-question?currentPage=1&orderBy=newest_to_oldest&query=MathWorks}
+  \item \textbf{Barr Group Embedded C \texttt{volatile} Standard:} \url{https://barrgroup.com/embedded-systems/how-to/c-volatile-keyword}
+  \item \textbf{Stanford Bit Twiddling Hacks:} \url{https://graphics.stanford.edu/~seander/bithacks.html}
+  \item \textbf{The Lost Art of C Structure Packing:} \url{http://www.catb.org/esr/structure-packing/}
+  \item \textbf{FreeRTOS Kernel Developer Docs:} \url{https://www.freertos.org/Documentation/02-Kernel/02-Kernel-features/01-Tasks-and-co-routines/00-Tasks}
+\end{itemize}
+
+\end{document}

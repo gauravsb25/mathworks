@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" prefix="og: https://ogp.me/ns#">
+  <head>
+    <meta charset="utf-8" />
+<meta name="description" content="Correct use of C&#039;s volatile keyword, a common source of defects in code touching hardware registers, interrupt handlers and shared RTOS task data." />
+<link rel="canonical" href="https://barrgroup.com/embedded-systems/how-to/c-volatile-keyword" />
+<meta property="og:site_name" content="Barr Group" />
+<meta property="og:type" content="article" />
+<meta property="og:url" content="https://barrgroup.com/blog/how-use-cs-volatile-keyword" />
+<meta property="og:title" content="How to Use C’s Volatile Keyword" />
+<meta property="og:description" content="Correct use of C&#039;s volatile keyword, a common source of defects in code touching hardware registers, interrupt handlers and shared RTOS task data." />
+<meta property="og:image" content="https://barrgroup.com/sites/default/files/social/barrgroup-og-card.png" />
+<meta property="og:image:url" content="https://barrgroup.com/sites/default/files/social/barrgroup-og-card.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Barr Group, expert witnesses for litigation" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:description" content="Correct use of C&#039;s volatile keyword, a common source of defects in code touching hardware registers, interrupt handlers and shared RTOS task data." />
+<meta name="twitter:title" content="How to Use C’s Volatile Keyword" />
+<meta name="twitter:image" content="https://barrgroup.com/sites/default/files/social/barrgroup-og-card.png" />
+<meta name="MobileOptimized" content="width" />
+<meta name="HandheldFriendly" content="true" />
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+<link rel="preconnect" href="https://challenges.cloudflare.com" />
+<script type="application/ld+json">{
+    "@context": "https://schema.org",
+    "@graph": [
+        {
+            "@type": "Organization",
+            "@id": "https://barrgroup.com/#organization",
+            "name": "Barr Group",
+            "url": "https://barrgroup.com",
+            "description": "Barr Group connects attorneys with rigorously vetted expert witnesses across software, embedded systems, electronics, pharmaceuticals, medical devices, economic damages, and more, in the US and internationally.",
+            "sameAs": "https://www.linkedin.com/company/barr-group-expert-witness",
+            "telephone": "+1-866-653-6233",
+            "logo": {
+                "@type": "ImageObject",
+                "url": "https://barrgroup.com/themes/works/images/barr-logo@2x.png"
+            }
+        },
+        {
+            "@type": "WebPage",
+            "breadcrumb": {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {
+                        "@type": "ListItem",
+                        "position": 1,
+                        "name": "Home",
+                        "item": "https://barrgroup.com/"
+                    },
+                    {
+                        "@type": "ListItem",
+                        "position": 2,
+                        "name": "How-to Articles",
+                        "item": "https://barrgroup.com/embedded-systems/how-to/articles"
+                    }
+                ]
+            }
+        },
+        {
+            "@type": "WebSite",
+            "@id": "https://barrgroup.com/#website",
+            "name": "Barr Group",
+            "url": "https://barrgroup.com",
+            "potentialAction": {
+                "@type": "SearchAction",
+                "target": {
+                    "@type": "EntryPoint",
+                    "urlTemplate": "https://barrgroup.com/search/node?keys={search_term_string}"
+                },
+                "query": "https://barrgroup.com/search/node?keys={search_term_string}",
+                "query-input": "required name=search_term_string"
+            },
+            "publisher": {
+                "@type": "Organization",
+                "@id": "https://barrgroup.com/#organization",
+                "name": "Barr Group",
+                "url": "https://barrgroup.com",
+                "sameAs": "https://www.linkedin.com/company/barr-group-expert-witness"
+            },
+            "inLanguage": "en-US"
+        }
+    ]
+}</script>
+<meta http-equiv="x-ua-compatible" content="ie=edge" />
+<link rel="icon" href="/core/misc/favicon.ico" type="image/vnd.microsoft.icon" />
+
+    <title>How to Use C’s Volatile Keyword</title>
+    <link rel="stylesheet" media="all" href="/sites/default/files/css/css_NtGCipXpKqaegDa-lQuHGs9Bhy00DlqU1WG9DW-zUG4.css?delta=0&amp;language=en&amp;theme=works&amp;include=eJx9UEtyQyEMuxAPjpQxoFIagxls-pKevpOkzaSfycaWJS1kRRFTmzRC_EbujsKLzPZwFpZIvKmdufbyIHTJcImGpVcKkRQuyURI0oZ0dFN_925bnKCc5mrxmauhr5ue5xrEnt7o9IMwnIwmaJvQ-gGntQ3GYchY4xBZ0lHDP5zTsxraLeZ7xa7hOn2TvBhuR7y8Hb62B6Ohm88wqqzepJQntgZVKn_1a5W7zKP-qvETWRCW-A" />
+<link rel="stylesheet" media="all" href="/sites/default/files/css/css_QgmPTKuxwhmgAMMr6I9YrOK7AuqzzTo4S0Ft1UUpdow.css?delta=1&amp;language=en&amp;theme=works&amp;include=eJx9UEtyQyEMuxAPjpQxoFIagxls-pKevpOkzaSfycaWJS1kRRFTmzRC_EbujsKLzPZwFpZIvKmdufbyIHTJcImGpVcKkRQuyURI0oZ0dFN_925bnKCc5mrxmauhr5ue5xrEnt7o9IMwnIwmaJvQ-gGntQ3GYchY4xBZ0lHDP5zTsxraLeZ7xa7hOn2TvBhuR7y8Hb62B6Ohm88wqqzepJQntgZVKn_1a5W7zKP-qvETWRCW-A" />
+<link rel="stylesheet" media="print" href="/sites/default/files/css/css_zGtIskmXeOR1bakv4e7XbW95ePgs45Ux10-ttFcnTU8.css?delta=2&amp;language=en&amp;theme=works&amp;include=eJx9UEtyQyEMuxAPjpQxoFIagxls-pKevpOkzaSfycaWJS1kRRFTmzRC_EbujsKLzPZwFpZIvKmdufbyIHTJcImGpVcKkRQuyURI0oZ0dFN_925bnKCc5mrxmauhr5ue5xrEnt7o9IMwnIwmaJvQ-gGntQ3GYchY4xBZ0lHDP5zTsxraLeZ7xa7hOn2TvBhuR7y8Hb62B6Ohm88wqqzepJQntgZVKn_1a5W7zKP-qvETWRCW-A" />
+
+    
+  <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="shortcut icon" href="/favicon.ico" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-title" content="Smallizmo" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  </head>
+  <body class="layout-one-sidebar layout-sidebar-second page-node-80 path-node node--type-blog">
+    <a href="#main-content" class="visually-hidden-focusable">
+      Skip to main content
+    </a>
+    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-NQP3WP7"
+                  height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+
+      <div class="dialog-off-canvas-main-canvas" data-off-canvas-main-canvas>
+    
+<div id="page-wrapper">
+  <div id="page">
+                  <nav class="navbar" id="navbar-top">
+                    <div class="container">
+                      
+              <section class="container region region-top-header">
+    <div id="block-works-topphone" class="float-end settings-tray-editable block-content-simple block block-block-content block-block-content9ec89d43-3b2e-4c3e-a2ed-aeaef4827577" data-drupal-settingstray="editable">
+  
+    
+      <div class="content">
+      
+            <div class="clearfix text-formatted"><div class="topbar-row"><span class="topbar-left"><a class="phone divided" href="tel:+18666536233"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 13 13" fill="none"><g clip-path="url(#clip0_61_1430)"><path d="M11.9167 9.165V10.79C11.9173 10.9409 11.8864 11.0902 11.8259 11.2284C11.7655 11.3666 11.6769 11.4907 11.5657 11.5927C11.4546 11.6947 11.3233 11.7723 11.1804 11.8206C11.0375 11.869 10.8861 11.8869 10.7358 11.8733C9.06904 11.6922 7.46796 11.1227 6.06125 10.2104C4.60138 9.28075 3.39231 8.00659 2.54042 6.5C1.62864 5.09857 1.05731 3.5033 0.872087 1.84167C0.857752 1.69145 0.874957 1.53989 0.9226 1.39671C0.970243 1.25353 1.04727 1.12188 1.14875 1.0102C1.25023 0.898522 1.37393 0.809275 1.51191 0.748179C1.64988 0.687084 1.7991 0.655488 1.95 0.655416H3.575C3.83788 0.652828 4.09272 0.745916 4.29204 0.917329C4.49136 1.08874 4.62155 1.32678 4.65834 1.58708C4.72713 2.10708 4.85388 2.61787 5.0375 3.10917C5.11038 3.30304 5.12615 3.51374 5.08295 3.71631C5.03975 3.91887 4.93939 4.10481 4.79375 4.25208L4.28459 4.77208C5.05568 6.12817 6.1785 7.25099 7.53459 8.02208L8.05459 7.50208C8.20186 7.35645 8.3878 7.25608 8.59036 7.21288C8.79293 7.16968 9.00363 7.18545 9.1975 7.25833C9.6888 7.44196 10.1996 7.56871 10.7196 7.6375C10.9057 7.62656 11.0915 7.66383 11.259 7.74573C11.4265 7.82762 11.57 7.95135 11.6757 8.10496C11.7814 8.25856 11.8456 8.43684 11.8622 8.62254C11.8788 8.80825 11.8472 8.99509 11.7704 9.165H11.9167Z" stroke="white" stroke-width="0.975" stroke-linecap="round" stroke-linejoin="round"></path></g><defs><clipPath id="clip0_61_1430"><rect width="13" height="13" fill="white"></rect></clipPath></defs></svg>&nbsp;&nbsp;+1 866-653-6233</a> | <a class="divided" href="https://www.linkedin.com/company/barr-group-expert-witness/" target="_blank">LinkedIn</a> | <a href="/software-expert-witness/directory-list">Expert Witness Directory</a></span><span class="topbar-right"><a href="/about-us">About Us</a> | <a href="/contact-us">Contact Us</a> | <a href="/search/node"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M6.41667 11.0833C8.994 11.0833 11.0833 8.994 11.0833 6.41667C11.0833 3.83934 8.994 1.75 6.41667 1.75C3.83934 1.75 1.75 3.83934 1.75 6.41667C1.75 8.994 3.83934 11.0833 6.41667 11.0833Z" stroke="white" stroke-width="1.16667" stroke-linecap="round" stroke-linejoin="round"></path><path d="M12.2499 12.25L9.7124 9.7125" stroke="white" stroke-width="1.16667" stroke-linecap="round" stroke-linejoin="round"></path></svg></a></span></div></div>
+      
+    </div>
+  </div>
+
+  </section>
+
+                                </div>
+                  </nav>
+                    <header id="header" class="header" role="banner" aria-label="Site header">
+          <nav class="navbar navbar-expand-lg" id="navbar-main">
+                        <div class="container">
+                            <div id="block-works-barrgrouplogo" class="float-start settings-tray-editable block-content-simple block block-block-content block-block-contentd1ad8db4-3b34-4383-9450-662f866096bd" data-drupal-settingstray="editable">
+  
+    
+      <div class="content">
+      
+            <div class="clearfix text-formatted"><p><a href="/"><img style="height:44px !important;width:91px;" src="/themes/works/images/barr-logo@2x.png" srcset="/themes/works/images/barr-logo@2x.png 2x, /themes/works/images/barr-logo@4x.png 4x" alt="Barr Group"></a></p></div>
+      
+    </div>
+  </div>
+
+
+                              <button class="navbar-toggler collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#CollapsingNavbar" aria-controls="CollapsingNavbar" aria-expanded="false" aria-label="Toggle navigation"><span class="navbar-toggler-icon"></span></button>
+                <div class="collapse navbar-collapse justify-content-end" id="CollapsingNavbar">
+                                      <section class="container region region-primary-menu">
+    <nav role="navigation" aria-labelledby="block-works-mainnavigation-menu" id="block-works-mainnavigation" class="float-start settings-tray-editable block block-menu navigation menu--main" data-drupal-settingstray="editable">
+            
+  <h2 class="visually-hidden" id="block-works-mainnavigation-menu">Main navigation</h2>
+  
+
+                      <ul class="clearfix nav navbar-nav">
+    
+                            <li class="nav-item menu-item--expanded dropdown">
+        
+                                                                    <a href="/areas-of-expertise" class="two-column-dropdown nav-link dropdown-toggle nav-link--areas-of-expertise" title="" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" data-drupal-link-system-path="node/1099">Find an Expert</a>
+                                      <ul class="dropdown-menu">
+              <li class="dropdown-section-label">Fields we cover</li>
+          
+                            <li class="dropdown-item">
+        
+                            <a href="/software-expert-witness" title="Source code, circuits, semiconductors, wireless/RF, failure analysis">
+            <span class="dropdown-label">Software &amp; Electronics</span>
+                          <span class="dropdown-desc">Source code, circuits, semiconductors, wireless/RF, failure analysis</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/medical-device-expert-witnesses" title="Design, defects, FDA regulation and processes, software-driven systems">
+            <span class="dropdown-label">Medical Devices</span>
+                          <span class="dropdown-desc">Design, defects, FDA regulation and processes, software-driven systems</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/materials-and-engineering-expert-witnesses" title="Structural failures, manufacturing defects, materials science, optics">
+            <span class="dropdown-label">Materials &amp; Engineering</span>
+                          <span class="dropdown-desc">Structural failures, manufacturing defects, materials science, optics</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/pharmaceutical-and-life-sciences-expert-witnesses" title="Formulation, chemistry, ANDA, patents, regulatory matters">
+            <span class="dropdown-label">Pharmaceuticals &amp; Life Sciences</span>
+                          <span class="dropdown-desc">Formulation, chemistry, ANDA, patents, regulatory matters</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/economic-damages-expert-witnesses" title="Lost profits, royalties, unjust enrichment, damages calculations">
+            <span class="dropdown-label">Economic Damages</span>
+                          <span class="dropdown-desc">Lost profits, royalties, unjust enrichment, damages calculations</span>
+                      </a>
+                  
+      </li>
+        </ul>
+  
+          
+        
+      </li>
+                            <li class="nav-item menu-item--expanded dropdown">
+        
+                                                                    <a href="/software-expert-witness/litigation-services" title="" class="nav-link dropdown-toggle nav-link--software-expert-witness-litigation-services" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" data-drupal-link-system-path="node/984">Expert Services</a>
+                                      <ul class="dropdown-menu">
+              <li class="dropdown-section-label">Experts in experts.</li>
+          
+                            <li class="dropdown-item">
+        
+                            <a href="/software-expert-witness/litigation-services/consulting-expert">
+            <span class="dropdown-label">Expert Witness Litigation Services</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/software-expert-witness/litigation-services/code-reviews">
+            <span class="dropdown-label">Source Code Review for Software Litigation</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/software-expert-witness/litigation-services/reverse-engineering">
+            <span class="dropdown-label">Reverse Engineering</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/software-expert-witness/litigation-services/failure-analysis">
+            <span class="dropdown-label">Failure Analysis</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/deposition-and-trial-testimony">
+            <span class="dropdown-label">Deposition &amp; Trial Testimony</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/markman-hearings-technology-tutorials">
+            <span class="dropdown-label">Markman Hearings &amp; Technology Tutorials</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/defensible-expert-reports">
+            <span class="dropdown-label">Expert Reports &amp; Declarations</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/forensic-laboratory-testing">
+            <span class="dropdown-label">Forensic &amp; Laboratory Analysis</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/economic-damages-analysis-patent-and-trade-secret-litigation">
+            <span class="dropdown-label">Economic Damages Analysis</span>
+                      </a>
+                  
+      </li>
+        </ul>
+  
+          
+        
+      </li>
+                            <li class="nav-item menu-item--expanded dropdown">
+        
+                                                                    <a href="/software-expert-witness/litigation-experience" class="nav-link dropdown-toggle nav-link--software-expert-witness-litigation-experience" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" title="">Our Track Record</a>
+                                      <ul class="dropdown-menu">
+          
+                            <li class="dropdown-item">
+        
+                            <a href="/software-expert-witness/clients" title="Federal, state, ITC, international arbitration">
+            <span class="dropdown-label">Jurisdictions &amp; Venues</span>
+                          <span class="dropdown-desc">Federal, state, ITC, international arbitration</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/software-expert-witness/case-studies" title="Representative matters across technical fields">
+            <span class="dropdown-label">Case Studies</span>
+                          <span class="dropdown-desc">Representative matters across technical fields</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/contact-us" title="Free search. Fee only if you retain.">
+            <span class="dropdown-label">Tell us about your case →</span>
+                          <span class="dropdown-desc">Free search. Fee only if you retain.</span>
+                      </a>
+                  
+      </li>
+        </ul>
+  
+          
+        
+      </li>
+                            <li class="nav-item menu-item--expanded dropdown">
+        
+                                                                    <a href="/software-expert-witness/litigation-experiences" title="" class="nav-link dropdown-toggle nav-link--software-expert-witness-litigation-experiences" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Matters &amp; Venues</a>
+                                      <ul class="dropdown-menu">
+              <li class="dropdown-section-label">Case types we support</li>
+          
+                            <li class="dropdown-item">
+        
+                            <a href="/software-expert-witness/litigation-experience/patent-infringement">
+            <span class="dropdown-label">Patent Infringement and Invalidity Experts</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/software-expert-witness/litigation-experience/software-copyright">
+            <span class="dropdown-label">Software Copyright and Trade Secrets Experts</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/software-expert-witness/litigation-experience/product-liability">
+            <span class="dropdown-label">Product Liability and Failure Analysis Experts</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/software-expert-witness/litigation-experience/software-project-failures">
+            <span class="dropdown-label">Contract Disputes and Software Project Failures</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/software-expert-witness/litigation-experience/trade-secrets">
+            <span class="dropdown-label">Trade Secret Misappropriation Experts</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/software-expert-witness/clients">
+            <span class="dropdown-label">Venues and Clients</span>
+                      </a>
+                  
+      </li>
+        </ul>
+  
+          
+        
+      </li>
+                            <li class="nav-item menu-item--expanded dropdown">
+        
+                                                                    <a href="/software-expert-witness/articles" class="nav-link dropdown-toggle nav-link--software-expert-witness-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" title="" data-drupal-link-system-path="taxonomy/term/100">Resources</a>
+                                      <ul class="dropdown-menu">
+          
+                            <li class="dropdown-item">
+        
+                            <a href="/software-expert-witness/articles">
+            <span class="dropdown-label">Expert Witness Blog</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/software-expert-witness/articles/video-source-code-reviews">
+            <span class="dropdown-label">Source Code Review in Litigation</span>
+                      </a>
+                  
+      </li>
+                            <li class="dropdown-item">
+        
+                            <a href="/software-expert-witness/articles/software-discovery">
+            <span class="dropdown-label">Software Source Code Discovery</span>
+                      </a>
+                  
+      </li>
+        </ul>
+  
+          
+        
+      </li>
+        </ul>
+  
+
+
+  </nav>
+<div id="block-works-getanocostrecommendation" class="float-end d-none d-xl-block settings-tray-editable block-content-simple block block-block-content block-block-content75d38594-c643-4270-a6a1-fe8753a9f872" data-drupal-settingstray="editable">
+  
+    
+      <div class="content">
+      
+            <div class="clearfix text-formatted"><p class="dbluepill"><a href="/contact-us">Tell us about your case</a></p></div>
+      
+    </div>
+  </div>
+
+  </section>
+
+                                                    </div>
+                                                    </div>
+                      </nav>
+        </header>
+                    <div class="page-header">
+        <div class="page-header-inner">
+          
+            <div id="block-works-breadcrumbs" class="settings-tray-editable block block-system block-system-breadcrumb-block" data-drupal-settingstray="editable">
+  
+    
+      <div class="content">
+      
+  <nav role="navigation" aria-label="breadcrumb" style="">
+  <ol class="breadcrumb">
+            <li class="breadcrumb-item">
+        <a href="/">Home</a>
+      </li>
+                <li class="breadcrumb-item">
+        <a href="/embedded-systems/how-to/articles">How-to Articles</a>
+      </li>
+        </ol>
+</nav>
+
+
+    </div>
+  </div>
+<div id="block-works-page-title" class="block block-core block-page-title-block">
+  
+    
+      <div class="content">
+      
+  <h1 class="title"><span class="field field--name-title field--type-string field--label-hidden">How to Use C&#039;s volatile Keyword</span>
+</h1>
+
+
+    </div>
+  </div>
+
+
+          <div class="page-h1-accent"></div>
+        </div>
+      </div>
+            <div id="main-wrapper" class="layout-main-wrapper clearfix">
+              <div id="main" class="container">
+                    <div class="row row-offcanvas row-offcanvas-left clearfix">
+              <main class="main-content col-md-9" id="content" role="main">
+                <section class="section">
+                  <a href="#main-content" id="main-content" tabindex="-1"></a>
+                    <section class="region region-content">
+    <div data-drupal-messages-fallback class="hidden"></div>
+<div id="block-works-mainpagecontent" class="block block-system block-system-main-block">
+  
+    
+      <div class="content">
+      
+
+<article class="node node--type-blog node--view-mode-full clearfix">
+
+  
+    
+
+      <footer>
+      
+      <div class="author">
+                Posted on: <span class="date">July 01, 2001</span>        
+      </div>
+    </footer>
+  
+  <div class="content">
+    
+
+  <div class="inline__links"><nav class="links inline nav links-inline"><span class="comment-forbidden nav-link"></span></nav>
+  </div>
+
+            <div class="clearfix text-formatted"><p>The proper use of C's volatile keyword is poorly understood by many programmers. This is not surprising, as most C texts dismiss volatile in a sentence or two. This article will teach you the proper way to use volatile.</p><p>Have you experienced any of the following in your C or C++ embedded code?</p><ul><li data-list-item-id="e276ffbb9026646552bcc32419ff96f87">Code that works fine--until you enable compiler optimizations</li><li data-list-item-id="e0a34114c8fbe77e4fc7da2fb6640cfdb">Code that works fine--until interrupts are enabled</li><li data-list-item-id="e373b5d3386949f9a8743d7cafd006f31">Flaky hardware drivers</li><li data-list-item-id="e0c54e114a3af2e367ae1ab58e8ba1c3d">RTOS tasks that work fine in isolation--until some other task is spawned</li></ul><p>If you answered yes to any of the above, it's likely that you didn't use the C keyword volatile. You aren't alone: the use of volatile is poorly understood by too many programmers.</p><p>[Proper use of volatile is mandated by the bug-killing <a href="/embedded-systems/books/embedded-c-coding-standard">Embedded C Coding Standard</a>. &nbsp;Should you need help with volatile, Barr Group provides <a href="/software-expert-witness/litigation-services/code-reviews">C&nbsp;source code review</a> services.]</p><p>C's volatile keyword is a qualifier that is applied to a variable when it is declared. It tells the compiler that the value of the variable may change at any time--without any action being taken by the code the compiler finds nearby. The implications of this can be quite serious, and sometimes&nbsp;<a href="/software-expert-witness/litigation-experience/product-liability">software experts testify in regard to product failures</a>. But before we examine the implications, let's take a look at the syntax.</p><h2>Syntax of C's volatile Keyword</h2><p>To declare a variable volatile, include the keyword volatile before or after the data type in the variable definition. For instance both of these declarations will declare an unsigned 16-bit integer variable to be a volatile integer:</p><pre>volatile uint16_t x; 
+uint16_t volatile y;
+</pre><p>Now, it turns out that pointers to volatile variables are very common, especially with memory-mapped I/O registers. Both of these declarations declare p_reg to be a pointer to a volatile unsigned 8-bit integer:</p><pre>volatile uint8_t * p_reg; 
+uint8_t volatile * p_reg;
+</pre><p>Volatile pointers to non-volatile data are very rare (I think I've used them once), but I'd better go ahead and give you the syntax:</p><pre>uint16_t * volatile p_x;
+</pre><p>And just for completeness, if you really must have a volatile pointer to a volatile variable, you'd write:</p><pre>uint16_t volatile * volatile p_y;
+</pre><p>Incidentally, for a great explanation of why you have a choice of where to place volatile and why you should place it after the data type (for example, int volatile * foo), read Dan Sak's column "Top-Level cv-Qualifiers in Function Parameters" (Embedded Systems Programming, February 2000, p. 63).</p><p>Finally, if you apply volatile to a struct or union, the entire contents of the struct or union are volatile. If you don't want this behavior, you can apply the volatile qualifier to the individual members of the struct or union.</p><h2>Proper Use of C's volatile Keyword</h2><p>A variable should be declared volatile whenever its value could change unexpectedly. In practice, only three types of variables could change:</p><p>1. Memory-mapped peripheral registers</p><p>2. Global variables modified by an interrupt service routine</p><p>3. Global variables accessed by multiple tasks within a multi-threaded application</p><p>We'll talk about each of these cases in the sections that follow.</p><h3>Peripheral Registers</h3><p>Embedded systems contain real hardware, usually with sophisticated peripherals. These peripherals contain registers whose values may change asynchronously to the program flow. As a very simple example, consider an 8-bit status register that is memory mapped at address 0x1234. It is required that you poll the status register until it becomes non-zero. The naive and incorrect implementation is as follows:</p><pre>uint8_t * p_reg = (uint8_t *) 0x1234;
+
+// Wait for register to read non-zero 
+do { ... } while (0 == *p_reg)
+</pre><p>This code will almost certainly fail as soon as you turn compiler optimization on.&nbsp; That's because&nbsp;the compiler will generate assembly language (here for an 16-bit x86 processor)&nbsp;that looks something like this:</p><pre>  mov p_reg, #0x1234
+&nbsp; mov a, @p_reg
+loop:
+&nbsp; ...
+  bz loop
+</pre><p>The rationale of the optimizer is quite simple: having already read the variable's value into the accumulator (on the second line of assembly), there is no need to reread it, since the value will (duh!) always be the same. Thus, from the third line of assembly, we enter an infinite loop. To force the compiler to do what we want, we should modify the declaration to:</p><pre>uint8_t volatile * p_reg = (uint8_t volatile *) 0x1234;
+</pre><p>The assembly language now looks like this:</p><pre>  mov p_reg, #0x1234
+loop:
+&nbsp; ...
+  mov a, @p_reg
+  bz loop
+</pre><p>The desired behavior is thus achieved.</p><p>Subtler sorts of bugs&nbsp;tend to arise when&nbsp;registers with special properties are accessed without volatile declarations. For instance, a lot of peripherals contain registers that are cleared simply by reading them. Extra (or fewer) reads than you are intending could result in quite unexpected behavior&nbsp;in these cases.</p><h3>Interrupt Service Routines</h3><p>Interrupt service routines often set variables that are tested in mainline code. For example, a serial port interrupt may test each received character to see if it is an ETX character (presumably signifying the end of a message). If the character is an ETX, the ISR might set a global flag. An incorrect implementation of this might be:</p><pre>bool gb_etx_found = false;
+
+void main() 
+{
+    ... 
+    while (!gb_etx_found) 
+    {
+        // Wait
+    } 
+    ...
+}
+
+interrupt void rx_isr(void) 
+{
+    ... 
+    if (ETX == rx_char) 
+    {
+        gb_etx_found = true;
+    } 
+    ...
+}
+</pre><p></p><p>With compiler optimization turned off, this program might work. However, any half decent optimizer will "break" the program. The problem is that the compiler has no idea that gb_etx_found can be changed within the ISR function, which doesn't appear to be ever called.</p><p>As far as the compiler is concerned, the expression&nbsp;!gb_ext_found will have the same result every time through the loop, and&nbsp;therefore, you must not ever want to exit&nbsp;the while loop. Consequently, all the code after the while loop may simply be removed by the optimizer. If you are lucky, your compiler will warn you about this. If you are unlucky (or you haven't yet learned to take compiler warnings seriously), your code will fail miserably. Naturally, the blame will be placed on a "lousy optimizer."</p><p>The solution is to declare the variable gb_etx_found to be volatile. After which,&nbsp;this program will work as you intended.</p><h3>Multithreaded Applications</h3><p>Despite the presence of queues, pipes, and other scheduler-aware communications mechanisms in real-time operating systems, it is still possible that&nbsp;RTOS tasks will exchange information via a shared memory location (i.e., global storage). When you add a preemptive scheduler to your code, your compiler has no idea what a context switch is or when one might occur. Thus, a task asynchronously modifying a shared global is conceptually the same as the ISR scenario discussed above. Thus all shared global objects (variables, memory buffers, hardware registers, etc.)&nbsp;must also be declared volatile to prevent compiler optimization from introducing unexpected behaviors. For example, this code is asking for trouble:</p><pre>uint8_t gn_bluetask_runs = 0;
+
+void red_task (void) 
+{   
+    while (4 &lt; gn_bluetask_runs) 
+    {
+        ...
+    } 
+    // Exit after 4 iterations of blue_task.
+}
+
+void blue_task (void) 
+{
+&nbsp;   for (;;)
+&nbsp;   {
+        ...
+        gn_bluetask_runs++;
+        ...
+&nbsp;   }
+}
+</pre><p>This program&nbsp;will likely fail once the compiler's optimizer is enabled. Declaring gn_bluetask_runs with volatile is the proper way to solve the problem.</p><p></p><p></p><p><strong>Final Thoughts</strong></p><p>Some compilers allow you to implicitly declare all variables as volatile. Resist this temptation, since it is essentially a substitute for thought. It also leads to potentially less efficient code.</p><p>Also, resist the temptation to blame the optimizer or turn it off when you encounter unexpected program behavior. Modern C/C++ optimizers are so good that I cannot remember the last time I came across an optimization bug. In contrast, I regularly come across failures by programmers to use volatile.</p><p>If you are given a piece of flaky code to "fix," perform a grep for volatile. If grep comes up empty, the examples given here are probably good places to start looking for problems.</p><hr><p>This article was published in the July 2001 issue of <a href="https://www.embedded.com/magazines" target="_blank">Embedded Systems Programming</a>. If you wish to cite the article in your own work, you may find the following MLA-style information helpful:</p><p>Jones, Nigel. "Introduction to the Volatile Keyword" Embedded Systems Programming, July 2001</p><h3>Related Resources</h3><ul><li data-list-item-id="e23ad07ba7ae415468762d69e51ea7ef6"><a href="/tech-talks/volatile-c">Tech Talk: Using the volatile Keyword in Embedded C</a></li></ul>
+<p><em>Barr Group's engineers bring this same firmware rigor to the courtroom. See our <a href="/software-expert-witness/case-studies">expert witness case studies</a>.</em></p>
+<p><em>Barr Group&#39;s engineers wrote these resources for working developers. When firmware and electronics end up in litigation, we also serve as <a href="/">software expert witnesses</a>.</em></p></div>
+      
+  </div>
+
+</article>
+
+    </div>
+  </div>
+
+  </section>
+
+                </section>
+              </main>
+                                      <div class="sidebar_second sidebar col-md-3 order-last" id="sidebar_second">
+                <aside class="section" role="complementary">
+                    <section class="region region-sidebar-second">
+    <div id="contact" class="settings-tray-editable block block-webform block-webform-block" data-drupal-settingstray="editable">
+  
+      <h2>Let&#039;s find your expert</h2>
+    
+      <div class="content">
+      
+<form class="webform-submission-form webform-submission-add-form webform-submission-contact-form webform-submission-contact-add-form webform-submission-contact-node-80-form webform-submission-contact-node-80-add-form js-webform-details-toggle webform-details-toggle" data-drupal-selector="webform-submission-contact-node-80-add-form" action="/embedded-systems/how-to/c-volatile-keyword" method="post" id="webform-submission-contact-node-80-add-form" accept-charset="UTF-8">
+  
+  
+
+
+
+
+
+  <div id="edit-processed-text" class="js-webform-type-processed-text webform-type-processed-text js-form-item js-form-type-processed-text form-type-processed-text js-form-item- form-item- form-no-label mb-3">
+                    <p>Tell us about your case and the kind of expertise you need.</p><p><a class="card-phone" href="tel:+18666536233">+1 866-653-6233</a></p>
+                      </div>
+
+
+
+
+
+
+  <div class="half-width left-side-item js-webform-type-textfield webform-type-textfield js-form-item js-form-type-textfield form-type-textfield js-form-item-name form-item-name mb-3">
+          <label for="edit-name" class="js-form-required form-required">Name</label>
+                    <input data-drupal-selector="edit-name" type="text" id="edit-name" name="name" value="" size="60" maxlength="255" class="required form-control" required="required" />
+
+                      </div>
+
+
+
+
+
+
+  <div class="half-width right-side-item js-webform-type-email webform-type-email js-form-item js-form-type-email form-type-email js-form-item-email form-item-email mb-3">
+          <label for="edit-email" class="js-form-required form-required">Email</label>
+                    <input data-drupal-selector="edit-email" type="email" id="edit-email" name="email" value="" size="60" maxlength="254" class="form-email required form-control" required="required" />
+
+                      </div>
+
+
+
+
+
+
+  <div class="half-width left-side-item js-webform-type-textfield webform-type-textfield js-form-item js-form-type-textfield form-type-textfield js-form-item-phone form-item-phone mb-3">
+          <label for="edit-phone" class="js-form-required form-required">Phone</label>
+                    <input data-drupal-selector="edit-phone" type="text" id="edit-phone" name="phone" value="" size="60" maxlength="255" class="required form-control" required="required" />
+
+                      </div>
+
+
+
+
+
+
+  <div class="half-width right-side-item js-webform-type-select webform-type-select js-form-item js-form-type-select form-type-select js-form-item-category form-item-category mb-3">
+          <label for="edit-category" class="js-form-required form-required">Category</label>
+                    
+<select data-drupal-selector="edit-category" id="edit-category" name="category" class="form-select required" required="required"><option value="" selected="selected">- Select -</option><option value="expert_witness">Expert Witness Services</option><option value="litigation_consulting">Litigation Consulting</option><option value="product_development">Product Development Assistance</option><option value="training">Training Services</option><option value="other">Other</option></select>
+                      </div>
+
+
+
+
+
+
+  <div class="js-webform-type-textarea webform-type-textarea js-form-item js-form-type-textarea form-type-textarea js-form-item-message form-item-message mb-3">
+          <label for="edit-message" class="js-form-required form-required">Message</label>
+                    <div class="form-textarea-wrapper">
+  <textarea data-drupal-selector="edit-message" id="edit-message" name="message" rows="5" cols="60" placeholder="Tell us about your case and the kind of expertise you need" class="form-textarea required resize-vertical form-control" required="required"></textarea>
+</div>
+
+                      </div>
+
+
+                      <div  data-drupal-selector="edit-captcha" class="captcha captcha-type-challenge--turnstile" data-nosnippet>
+                    <div class="captcha__element">
+            <input data-drupal-selector="edit-captcha-sid" type="hidden" name="captcha_sid" value="1354298" class="form-control" />
+<input data-drupal-selector="edit-captcha-token" type="hidden" name="captcha_token" value="jsCWnbwgpma8l1IWquZpv4dFL1ihH8buri67cxZtoc0" class="form-control" />
+<input data-drupal-selector="edit-captcha-response" type="hidden" name="captcha_response" value="Turnstile no captcha" class="form-control" />
+<div class="cf-turnstile" data-sitekey="0x4AAAAAADkvHKqMo6h7lR2A" data-theme="light" data-size="flexible" data-language="auto" data-retry="auto" interval="8000" data-appearance="always"></div><input data-drupal-selector="edit-captcha-cacheable" type="hidden" name="captcha_cacheable" value="1" class="form-control" />
+
+          </div>
+                            </div>
+            <div data-drupal-selector="edit-actions" class="form-actions webform-actions js-form-wrapper form-wrapper mb-3" id="edit-actions"><input class="webform-button--submit button button--primary js-form-submit form-submit btn btn-primary form-control" data-drupal-selector="edit-actions-submit" type="submit" id="edit-actions-submit" name="op" value="Tell us about your case" />
+
+</div>
+
+
+
+
+
+
+  <div id="edit-legal-note" class="js-webform-type-processed-text webform-type-processed-text js-form-item js-form-type-processed-text form-type-processed-text js-form-item- form-item- form-no-label mb-3">
+                    <p class="trust-strip"><span>Free</span> <span>Confidential</span> <span>Conflicts-checked</span> <span>Paid only if you retain</span></p>
+                      </div>
+<input autocomplete="off" data-drupal-selector="form-mojal9kteviunqrouiz4io05hph62v4mvlwshwsavbw" type="hidden" name="form_build_id" value="form-MoJal9KTeviUNqroUiz4IO05hPH62v4MVlWShWSavbw" class="form-control" />
+<input data-drupal-selector="edit-webform-submission-contact-node-80-add-form" type="hidden" name="form_id" value="webform_submission_contact_node_80_add_form" class="form-control" />
+<div class="webisteurl-textfield js-form-wrapper form-wrapper mb-3" style="display: none !important;">
+
+
+
+
+
+  <div class="js-form-item js-form-type-textfield form-type-textfield js-form-item-webisteurl form-item-webisteurl mb-3">
+          <label for="edit-webisteurl">Leave this field blank</label>
+                    <input autocomplete="off" data-drupal-selector="edit-webisteurl" type="text" id="edit-webisteurl" name="webisteurl" value="" size="20" maxlength="128" class="form-control" />
+
+                      </div>
+</div>
+
+
+  
+</form>
+
+    </div>
+  </div>
+<nav role="navigation" aria-labelledby="block-works-expertservices-menu" id="block-works-expertservices" class="settings-tray-editable block block-menu navigation menu--expert-services" data-drupal-settingstray="editable">
+      
+  <h2 id="block-works-expertservices-menu">Expert Services</h2>
+  
+
+        
+                  <ul class="clearfix nav" data-component-id="bootstrap:menu">
+                    <li class="nav-item">
+                <a href="/software-expert-witness/litigation-services/witness-testimony" class="nav-link nav-link--software-expert-witness-litigation-services-witness-testimony" data-drupal-link-system-path="node/915">Expert Reports by Testifying Software Experts</a>
+              </li>
+                <li class="nav-item">
+                <a href="/software-expert-witness/litigation-services/code-reviews" class="nav-link nav-link--software-expert-witness-litigation-services-code-reviews" data-drupal-link-system-path="node/918">Software Source Code Review and Analysis</a>
+              </li>
+                <li class="nav-item">
+                <a href="/software-expert-witness/litigation-services/reverse-engineering" class="nav-link nav-link--software-expert-witness-litigation-services-reverse-engineering" data-drupal-link-system-path="node/917">Reverse Engineering and Forensic Analysis</a>
+              </li>
+                <li class="nav-item">
+                <a href="/software-expert-witness/litigation-services/consulting-expert" class="nav-link nav-link--software-expert-witness-litigation-services-consulting-expert" data-drupal-link-system-path="node/916">Consulting Experts in Software and Electronics</a>
+              </li>
+                <li class="nav-item">
+                <a href="/software-expert-witness/litigation-services/failure-analysis" class="nav-link nav-link--software-expert-witness-litigation-services-failure-analysis">Failure Analysis and Root Cause Investigation</a>
+              </li>
+                <li class="nav-item">
+                <a href="/software-expert-witness/litigation-services/electronics" title="Circuits, semiconductors, PCBs, FPGAs and the firmware on them" class="nav-link nav-link--software-expert-witness-litigation-services-electronics">Electronics Expert Witness Services</a>
+              </li>
+                <li class="nav-item">
+                <a href="/software-expert-witness/litigation-services/embedded-systems" class="nav-link nav-link--software-expert-witness-litigation-services-embedded-systems">Embedded Systems Expert Witnesses</a>
+              </li>
+        </ul>
+  
+
+
+
+  </nav>
+<nav role="navigation" aria-labelledby="block-works-mattersandvenues-menu" id="block-works-mattersandvenues" class="settings-tray-editable block block-menu navigation menu--matters-and-venues" data-drupal-settingstray="editable">
+      
+  <h2 id="block-works-mattersandvenues-menu">Matters and Venues</h2>
+  
+
+        
+                  <ul class="clearfix nav" data-component-id="bootstrap:menu">
+                    <li class="nav-item">
+                <a href="/software-expert-witness/litigation-experience/patent-infringement" class="nav-link nav-link--software-expert-witness-litigation-experience-patent-infringement" data-drupal-link-system-path="node/912">Patent Infringement and Invalidity Experts</a>
+              </li>
+                <li class="nav-item">
+                <a href="/software-expert-witness/litigation-experience/software-copyright" class="nav-link nav-link--software-expert-witness-litigation-experience-software-copyright" data-drupal-link-system-path="node/911">Software Copyright and Trade Secrets Experts</a>
+              </li>
+                <li class="nav-item">
+                <a href="/software-expert-witness/litigation-experience/product-liability" class="nav-link nav-link--software-expert-witness-litigation-experience-product-liability" data-drupal-link-system-path="node/913">Product Liability and Failure Analysis Experts</a>
+              </li>
+                <li class="nav-item">
+                <a href="/software-expert-witness/litigation-experience/software-project-failures" class="nav-link nav-link--software-expert-witness-litigation-experience-software-project-failures" data-drupal-link-system-path="node/1072">Contract Disputes and Software Project Failures</a>
+              </li>
+                <li class="nav-item">
+                <a href="/software-expert-witness/litigation-experience/trade-secrets" class="nav-link nav-link--software-expert-witness-litigation-experience-trade-secrets">Trade Secret Misappropriation Experts</a>
+              </li>
+                <li class="nav-item">
+                <a href="/software-expert-witness/clients" class="nav-link nav-link--software-expert-witness-clients" data-drupal-link-system-path="node/914">Venues and Clients</a>
+              </li>
+        </ul>
+  
+
+
+
+  </nav>
+<div id="block-works-views-block-aoe-sidebar-menu-block-1" class="settings-tray-editable block block-views block-views-blockaoe-sidebar-menu-block-1" data-drupal-settingstray="editable">
+  
+      <h2>Areas of Expertise</h2>
+    
+      <div class="content">
+      <div class="views-element-container"><div class="view view-aoe-sidebar-menu view-id-aoe_sidebar_menu view-display-id-block_1 js-view-dom-id-9bd3c635e8a997005957591fed89129f02d8cbe924aa72a4d212e2ab7b99d6f0">
+  
+    
+      
+      <div class="view-content row">
+      <div class="item-list">
+  
+  <ul>
+
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/software-expert-witness/areas-of-expertise/ai-machine-learning" hreflang="en">Artificial Intelligence</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/software-expert-witness/areas-of-expertise/automotive-electronics" hreflang="en">Automotive Systems</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/software-expert-witness/areas-of-expertise/cloud-computing" hreflang="en">Cloud Computing</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/software-expert-witness/areas-of-expertise/computer-security" hreflang="en">Computer Security</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/software-expert-witness/areas-of-expertise/consumer-electronics" hreflang="en">Consumer Electronics</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/economic-damages-expert-witnesses" hreflang="en">Economic Damages</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/software-expert-witness/areas-of-expertise/electronic-circuits-fpga" hreflang="en">Electronic Circuits</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/software-expert-witness/areas-of-expertise/ecommerce-enterprise" hreflang="en">Enterprise Software</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/software-expert-witness/areas-of-expertise/fintech-blockchain" hreflang="en">Financial Technology</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/software-expert-witness/areas-of-expertise/internet-of-things" hreflang="en">Firmware and IoT</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/software-expert-witness/areas-of-expertise/industrial-controls" hreflang="en">Industrial Controls</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/materials-and-engineering-expert-witnesses" hreflang="en">Materials &amp; Engineering</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/materials-and-engineering-expert-witnesses/areas-of-expertise/mechanical-design-mechatronics" hreflang="en">Mechanical Design</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/medical-device-expert-witnesses" hreflang="en">Medical Devices</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/software-expert-witness/areas-of-expertise/military-aerospace" hreflang="en">Military &amp; Aerospace</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/software-expert-witness/areas-of-expertise/mobile-wireless" hreflang="en">Mobile Devices &amp; Apps</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/materials-and-engineering-expert-witnesses/areas-of-expertise/fiber-optic-systems" hreflang="en">Optical Equipment</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/pharmaceutical-and-life-sciences-expert-witnesses" hreflang="en">Pharmaceuticals &amp; Life Sciences</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/materials-and-engineering-expert-witnesses/areas-of-expertise/battery-charging-ev" hreflang="en">Renewable Energy</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/software-expert-witness/areas-of-expertise/audio-video-dsp" hreflang="en">Signal Processing</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/software-expert-witness" hreflang="en">Software and Electronics</a></span></div></li>
+          <li><div class="views-field views-field-name"><span class="field-content"><a href="/software-expert-witness/areas-of-expertise/cellular-telecom" hreflang="en">Telecommunications</a></span></div></li>
+    
+  </ul>
+
+</div>
+
+    </div>
+  
+          </div>
+</div>
+
+    </div>
+  </div>
+
+  </section>
+
+                </aside>
+              </div>
+                      </div>
+        </div>
+          </div>
+        <footer class="site-footer">
+              <div class=" container ">
+                      <div class="site-footer__top row">
+                <section class="col-md-4 region region-footer-first">
+    <div id="block-works-footerlogo" class="settings-tray-editable block-content-simple block block-block-content block-block-content0fbcc681-a108-47b0-9ab7-204197ade5dd" data-drupal-settingstray="editable">
+  
+    
+      <div class="content">
+      
+            <div class="clearfix text-formatted"><p><a href="/"><img src="/sites/default/files/white%20logo.png" width="86" height="35" data-entity-type="file" data-entity-uuid="29aed4a4-79ce-4bac-82e0-5eba84675dbf" alt="Barr Group" loading="lazy"></a></p><p>Connecting attorneys with rigorously<br>vetted expert witnesses across<br>software, electronics,<br>pharmaceuticals, medical devices,<br>economic damages, and more.</p><p><a href="tel:+18666536233">+1 866-653-6233</a></p></div>
+      
+    </div>
+  </div>
+
+  </section>
+
+                <section class="col-md-2 region region-footer-second">
+    <div id="block-works-expertservices-2" class="settings-tray-editable block-content-simple block block-block-content block-block-content8eccd335-c2e3-4aa2-9549-fec03b3af5f1" data-drupal-settingstray="editable">
+  
+      <h2>Expert Services</h2>
+    
+      <div class="content">
+      
+            <div class="clearfix text-formatted"><p><a href="/software-expert-witness/litigation-services/code-reviews">Source Code Review</a></p><p><a href="/software-expert-witness/litigation-services/reverse-engineering">Reverse Engineering</a></p><p><a href="/software-expert-witness/litigation-services/failure-analysis">Failure Analysis</a></p><p><a href="/software-expert-witness/litigation-services/consulting-expert">Consulting Witnesses</a></p><p><a href="/defensible-expert-reports">Expert Reports</a></p><p>&nbsp;</p><p class="jurisdictions">Engagements: testifying experts · consulting (non-testifying) experts · court-appointed neutrals · rebuttal and declaration work</p></div>
+      
+    </div>
+  </div>
+
+  </section>
+
+                <section class="col-md-2 region region-footer-third">
+    <div id="block-works-company" class="settings-tray-editable block-content-simple block block-block-content block-block-content2a2d3259-b01b-4bcf-aadd-0ab660ef8552" data-drupal-settingstray="editable">
+  
+      <h2>Company</h2>
+    
+      <div class="content">
+      
+            <div class="clearfix text-formatted"><p><a href="/about-us">About Us</a></p><p><a href="/software-expert-witness/case-studies">Case Studies</a></p><p><a href="/software-expert-witness/directory-list">Directory</a></p><p><a href="/software-expert-witness/articles">Resources</a></p><p><a href="/contact-us">Tell us about your case</a></p><p>&nbsp;</p><p class="jurisdictions">Free. Confidential. Conflicts-checked. Paid only if you retain.</p></div>
+      
+    </div>
+  </div>
+
+  </section>
+
+                <section class="col-md-4 region region-footer-fourth">
+    <div id="block-works-fieldswecover" class="settings-tray-editable block-content-simple block block-block-content block-block-contentbc3ceb0b-7c81-4a23-a0fd-bb322de43feb" data-drupal-settingstray="editable">
+  
+      <h2>Fields We Cover</h2>
+    
+      <div class="content">
+      
+            <div class="clearfix text-formatted"><p><a href="/software-expert-witness">Software &amp; Electronics</a></p><p><a href="/pharmaceutical-and-life-sciences-expert-witnesses">Pharmaceuticals &amp; Life Sciences</a></p><p><a href="/medical-device-expert-witnesses">Medical Devices</a></p><p><a href="/economic-damages-expert-witnesses">Economic Damages</a></p><p><a href="/materials-and-engineering-expert-witnesses">Materials &amp; Engineering</a></p><p>&nbsp;</p><p class="jurisdictions">Jurisdictions: US District Courts (all districts) · ITC Section 337 · PTAB/IPR · USPTO EPR · Arbitration · UK · Canada · Australia · EU (UPC)</p></div>
+      
+    </div>
+  </div>
+
+  </section>
+
+            </div>
+                                <div class="site-footer__bottom">
+                <section class="region region-footer-fifth">
+    <div id="block-works-copyright" class="float-start settings-tray-editable block-content-simple block block-block-content block-block-contentaeb590b1-96d2-42e8-be27-7cb5f2a8282a" data-drupal-settingstray="editable">
+  
+    
+      <div class="content">
+      
+            <div class="clearfix text-formatted"><p>© 2012-2026 Barr Group. All rights reserved.</p></div>
+      
+    </div>
+  </div>
+<div id="block-works-footer5links" class="float-end settings-tray-editable block-content-simple block block-block-content block-block-content27559267-14fc-496b-bc9b-91e6628a29fb" data-drupal-settingstray="editable">
+  
+    
+      <div class="content">
+      
+            <div class="clearfix text-formatted"><p><a href="/privacy-policy">Privacy Policy</a> <a href="#">Terms of Use</a> <a href="/sitemap.xml">Sitemap</a></p></div>
+      
+    </div>
+  </div>
+
+  </section>
+
+            </div>
+                  </div>
+          </footer>
+  </div>
+</div>
+
+  </div>
+
+    
+    <script type="application/json" data-drupal-selector="drupal-settings-json">{"path":{"baseUrl":"\/","pathPrefix":"","currentPath":"node\/80","currentPathIsAdmin":false,"isFront":false,"currentLanguage":"en"},"pluralDelimiter":"\u0003","suppressDeprecationErrors":true,"gtag":{"tagId":"","consentMode":false,"otherIds":[],"events":[],"additionalConfigInfo":[]},"gtm":{"tagId":null,"settings":{"data_layer":"dataLayer","include_classes":false,"allowlist_classes":"","blocklist_classes":"","include_environment":false,"environment_id":"","environment_token":""},"tagIds":["GTM-NQP3WP7"]},"ajaxPageState":{"libraries":"eJyFUVtuxCAMvBCBI0WGTCmNwQg7--jpq-62Ufra_tgznpFleaKIqQ3qIX4it6PwJKMeaGaJxJPalUvLB4FLW_XAmyxwibqlZwqRFC7JQEhSuzQ0U797pykO0JLGVuMjV0Xb7voytk7sDRejAZoGtLzCZZHMmI1yyEb5K69OS-2MuUvf-hxZ0qrhl5nTqxrq_WjbRlMrjLAjTy90caeCs4Zb9VWWjeHOiO_fCh_dg1HRzC8wKqxe6fS_ySTnB7sqVCn_rSsYyX7ItxTPMlb9luAb2efHEw","theme":"works","theme_token":null},"ajaxTrustedUrl":{"form_action_p_pvdeGsVG5zNF_XLGPTvYSKCf43t8qZYSwcfZl2uzM":true},"simple_popup_blocks":{"settings":[]},"webform":{"xss":{"allowedTags":["a","abbr","acronym","address","article","aside","b","bdi","bdo","big","blockquote","br","caption","cite","code","col","colgroup","command","dd","del","details","dfn","div","dl","dt","em","figcaption","figure","footer","h1","h2","h3","h4","h5","h6","header","hgroup","hr","i","img","ins","kbd","li","mark","menu","meter","nav","ol","output","p","pre","progress","q","rp","rt","ruby","s","samp","section","small","span","strong","sub","summary","sup","table","tbody","td","tfoot","th","thead","time","tr","tt","u","ul","var","wbr","label","fieldset","legend","font"]}},"user":{"uid":0,"permissionsHash":"26d1a9d48022833ed0df9a07615ad1f60ba08e4c4456376363f7815daf8d4af1"}}</script>
+<script src="/core/assets/vendor/jquery/jquery.min.js?v=4.0.0"></script>
+<script src="/sites/default/files/js/js__MDDyORDkKR3DKlGOtv8wnDwejDCjH_DaYT6qzVTjkc.js?scope=footer&amp;delta=1&amp;language=en&amp;theme=works&amp;include=eJyFkEsOwjAMRC9kkiNFTjFWqBNHsUvh9ggJuihUbDxvPitnVTcf2GP-EGwUWTSjnMwfUhoDq7JQcuTIjjtfwUrtQqlrX3rKotNs8UcGvoxmXoTiRgGveIeV8kVHjW8NJFSpeTiTYxELhjf6O3JlluNZJTPk495IaPKv-nVg1THb7ilPxtp-Gg"></script>
+<script src="/modules/contrib/google_tag/js/gtag.js?tp2vtt"></script>
+<script src="/modules/contrib/google_tag/js/gtm.js?tp2vtt"></script>
+<script src="/sites/default/files/js/js_XaN4k6KscnPceGa4n9i8zwbG54YA6vgea0K-Sr3vhNE.js?scope=footer&amp;delta=4&amp;language=en&amp;theme=works&amp;include=eJyFkEsOwjAMRC9kkiNFTjFWqBNHsUvh9ggJuihUbDxvPitnVTcf2GP-EGwUWTSjnMwfUhoDq7JQcuTIjjtfwUrtQqlrX3rKotNs8UcGvoxmXoTiRgGveIeV8kVHjW8NJFSpeTiTYxELhjf6O3JlluNZJTPk495IaPKv-nVg1THb7ilPxtp-Gg"></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onloadTurnstileCallback&amp;render=explicit" defer async></script>
+<script src="/sites/default/files/js/js_wVKnRuRH4UlqGmS3FFrX18JbLVtw0afBhSxUp6CVuHM.js?scope=footer&amp;delta=6&amp;language=en&amp;theme=works&amp;include=eJyFkEsOwjAMRC9kkiNFTjFWqBNHsUvh9ggJuihUbDxvPitnVTcf2GP-EGwUWTSjnMwfUhoDq7JQcuTIjjtfwUrtQqlrX3rKotNs8UcGvoxmXoTiRgGveIeV8kVHjW8NJFSpeTiTYxELhjf6O3JlluNZJTPk495IaPKv-nVg1THb7ilPxtp-Gg"></script>
+
+  <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a62328c10ec4e229',t:'MTc5NTk3MTUyNw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a62328c10ec4e229',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
