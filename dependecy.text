@@ -1,0 +1,2575 @@
+# DepAnalyzer — Complete Technical Project Explanation
+
+## 1. Introduction and problem statement
+
+Good morning. I would like to explain a project called **DepAnalyzer**, which stands for Dependency Upgrade Risk Analyzer.
+
+It is a command-line static analysis tool developed in Python. Its main purpose is to identify which parts of a Python project might break when one of its dependencies is upgraded.
+
+Let me first explain the problem it solves.
+
+Almost every Python application depends on external libraries. For example, a machine-learning project might use NumPy, Pandas, Scikit-learn, Requests, and several other packages.
+
+These libraries continuously release new versions. Some releases introduce new features, while others deprecate, modify, or completely remove existing APIs.
+
+Now suppose I have a project that currently uses Pandas 1.5.3 and I want to upgrade to Pandas 2.0.0.
+
+The obvious question is:
+
+**If I upgrade this library, which exact lines in my own source code might stop working?**
+
+Existing tools do not directly answer this question.
+
+For example:
+
+- `pip list --outdated` tells me that a newer package version is available, but it does not tell me whether my code will break.
+- Dependabot can identify version updates and create pull requests, but it does not necessarily tell me which APIs in my code are affected.
+- Release notes describe changes made by library maintainers, but they do not automatically identify which changes are relevant to my particular project.
+- Running the test suite tells me whether the tested code paths still work, but it cannot guarantee that every affected code path is covered.
+- Type checkers generally analyse the currently installed version and do not independently compare the complete API surfaces of two different releases.
+
+So there is a gap between two pieces of information:
+
+1. What changed between the old and new versions of a library?
+2. Which APIs from that library does my own project actually use?
+
+DepAnalyzer addresses this by intersecting those two sets of information.
+
+The central equation is:
+
+**Risk = What Changed ∩ What Your Project Uses**
+
+This is the main idea behind the entire project.
+
+A library might remove hundreds or even thousands of symbols, but if my application does not use any of them, those changes should not automatically be treated as a breaking risk for my project.
+
+On the other hand, even removing one parameter or method can be critical if my application depends on it.
+
+The tool therefore does not simply compare package versions or list every API change. It tries to determine whether a particular change actually affects a particular call site in the user's source code.
+
+The final output is a report containing the affected package, old and new versions, changed API, severity, source filename, line number, and a suggested migration.
+
+## 2. Overall system architecture
+
+Before going into the technical details, I will explain the overall architecture.
+
+DepAnalyzer is designed around two largely independent analysis pipelines that meet at one central component.
+
+The first pipeline analyses the user's project.
+
+Its job is to understand which external APIs the project uses.
+
+The second pipeline analyses the dependency itself.
+
+Its job is to understand what the public API of the dependency looked like in the old version and what it looks like in the new version.
+
+These two pipelines are deliberately separated.
+
+### The user's-project pipeline
+
+The first pipeline performs the following operations:
+
+1. It reads dependency manifests such as `requirements.txt`, `pyproject.toml`, and `setup.cfg`.
+2. It determines which dependencies and versions are relevant.
+3. It inspects the installed environment to identify installed package versions and import names.
+4. It scans the project's Python source files.
+5. It parses source code into Abstract Syntax Trees.
+6. It tracks imports, symbol references, scopes, function calls, and arguments.
+7. It records each dependency usage as a structured `Usage` object.
+
+### The dependency-analysis pipeline
+
+The second pipeline performs the following operations:
+
+1. It communicates with the PyPI JSON API to discover package releases.
+2. It selects the old and target versions.
+3. It downloads the relevant package artifacts.
+4. It reads the package archives without installing them.
+5. It parses Python source files and type-stub files.
+6. It constructs an API representation called `ApiSurface` for each version.
+7. It compares the old and new API surfaces.
+8. It produces a list of changes, represented by `Change` objects.
+
+### The intersection stage
+
+The two pipelines meet in:
+
+`impact.py`
+
+This module receives the API changes and the actual usage records.
+
+It determines whether the particular usages in the user's code are affected by those changes.
+
+It then assigns the relevant severity, attaches an explanation, and suggests a possible migration.
+
+Finally, the report module formats the results into terminal output, HTML, or JSON.
+
+The most important architectural principle is:
+
+**The project scanner does not need to understand the internal implementation of every third-party library, and the library extractor does not need to know anything about the user's application.**
+
+They communicate through common data structures.
+
+This makes the system modular, easier to test, and easier to extend.
+
+## 3. Technology stack and why each technology is used
+
+The stack is deliberately lightweight.
+
+The project is written in Python 3.10 or later and has only one mandatory third-party dependency: `packaging`.
+
+It uses the Python standard library for almost everything else.
+
+### Python
+
+Python is the main implementation language.
+
+It is used for manifest parsing, AST analysis, package archive processing, PyPI communication, API comparison, impact analysis, caching, reporting, and CLI operations.
+
+Python is also the language being analysed, so using its own parser is particularly useful.
+
+### AST — Abstract Syntax Tree
+
+This is the most important technology in the project.
+
+The standard-library `ast` module parses Python source code into a structured syntax tree without executing it.
+
+It is used in two places:
+
+- `scanner.py`, to understand the user's code.
+- `extractor.py`, to understand the dependency's source code.
+
+This is the foundation of the static-analysis architecture.
+
+### Packaging
+
+The `packaging` library is the only mandatory third-party runtime dependency.
+
+It provides reliable implementation of:
+
+- PEP 440 version comparison.
+- PEP 440 version parsing.
+- PEP 508 requirement parsing.
+- Version specifiers and compatibility constraints.
+- Canonical package-name handling.
+
+These rules are more complicated than simple string comparison.
+
+For example, comparing `1.10` with `1.9` using strings would be incorrect.
+
+Similarly, `2.0.0rc1` is a pre-release and must be ordered correctly relative to `2.0.0`.
+
+The project uses `packaging` instead of implementing those rules manually because an incorrect version comparison could invalidate the entire analysis.
+
+### urllib.request
+
+The project uses the standard-library `urllib.request` module for HTTP requests to PyPI.
+
+It deliberately does not use the popular `requests` library.
+
+The reason is that a dependency analyser should not introduce a large dependency tree of its own.
+
+For example, installing Requests can introduce packages such as urllib3, certifi, charset-normalizer, and idna.
+
+If those packages conflict with the application being analysed, the analyser could create the very dependency problems that it is supposed to detect.
+
+For the relatively small number of HTTP GET requests in this project, the standard library is sufficient.
+
+### importlib.metadata
+
+The project uses `importlib.metadata` to inspect the currently installed Python environment.
+
+It retrieves installed package versions and maps Python import names to distribution names.
+
+This distinction is important because the name used to install a library is not necessarily the name used to import it.
+
+For example:
+
+| Distribution name | Import name |
+|---|---|
+| scikit-learn | sklearn |
+| PyYAML | yaml |
+| opencv-python | cv2 |
+| Pillow | PIL |
+| beautifulsoup4 | bs4 |
+
+If I simply compared the dependency name in `requirements.txt` with the import statement in a Python file, I would miss these packages.
+
+`importlib.metadata.packages_distributions()` provides a mapping from import packages to distributions for the installed environment.
+
+The project also contains a fallback alias table for packages that may be declared but are not installed in the analyser's current environment.
+
+### tomllib
+
+The standard-library `tomllib` module is used to parse TOML configuration files, especially `pyproject.toml`.
+
+For Python versions where it is not available in the standard library, the project has a fallback path.
+
+### zipfile and tarfile
+
+These modules are used to read package archives.
+
+A Python wheel is a ZIP archive, while a source distribution is commonly a compressed tar archive.
+
+The project reads both formats in memory without installing the package or extracting the archive to the filesystem.
+
+### argparse
+
+The command-line interface uses `argparse`.
+
+The tool has 14 command-line flags and does not require a separate CLI framework.
+
+### pytest
+
+Pytest is used for development testing.
+
+The guide reports 153 collected unit tests that run offline.
+
+### Other standard-library modules
+
+The project also uses modules such as:
+
+- `hashlib` for cache keys.
+- `json` for metadata and serialisation.
+- `pathlib` for filesystem paths.
+- `importlib.metadata` for environment inspection.
+- `ast` for parsing source code.
+- `zipfile` and `tarfile` for package archives.
+
+An important architectural observation is that the project does not require a frontend framework, backend server, relational database, machine-learning model, or external dataset.
+
+It is a standalone static-analysis CLI application.
+
+## 4. Command-line entry point and orchestration
+
+The user interacts with the tool through a command such as:
+
+`depanalyzer demo/sample_project -p numpy --to 1.24.0`
+
+Here:
+
+- `demo/sample_project` is the project being analysed.
+- `-p numpy` selects the dependency.
+- `--to 1.24.0` specifies the target version.
+
+The entry point is implemented in `cli.py`.
+
+The CLI parses the command-line arguments, validates them, and constructs an `AnalysisOptions` dataclass.
+
+For example, the tool checks that `--to` is accompanied by exactly one selected package. Otherwise, a target version would be ambiguous across multiple dependencies.
+
+The CLI itself does not perform the core analysis.
+
+It passes the options to `analysis.py`, which orchestrates the entire pipeline.
+
+This separation is important because the analysis engine can be called directly in unit tests without having to start a separate command-line process.
+
+The orchestration module coordinates:
+
+- Dependency parsing.
+- Environment inspection.
+- Source scanning.
+- Version resolution.
+- PyPI requests.
+- Artifact extraction.
+- API comparison.
+- Impact mapping.
+- Report generation.
+
+The modules exchange structured Python dataclasses rather than passing loosely formatted strings between every stage.
+
+## 5. Dependency manifest parsing
+
+The first major stage is determining which external packages the project depends on.
+
+Python projects can declare dependencies in different formats.
+
+DepAnalyzer supports:
+
+- `requirements.txt`
+- `pyproject.toml`
+- `setup.cfg`
+
+For `pyproject.toml`, the project handles PEP 621, Poetry, and PDM-style dependency declarations.
+
+The parser converts these different formats into a common representation called a `Dependency` object.
+
+This normalisation is important because the rest of the system should not need to care whether a dependency originally came from a requirements file or a Poetry configuration.
+
+### PEP 508 requirement parsing
+
+The project uses `packaging.requirements` rather than trying to parse dependency expressions using regular expressions.
+
+PEP 508 requirement syntax supports:
+
+- Version specifiers.
+- Extras.
+- Environment markers.
+- URLs.
+- Comma-separated constraints.
+- Direct references.
+
+A hand-written parser could easily misinterpret valid requirements.
+
+For example, consider:
+
+`requests>=2.28.0,<3.0`
+
+This is not the same as a single exact version pin.
+
+The parser uses the `packaging` library to correctly understand these constraints.
+
+### Handling comments and URL fragments
+
+There is a subtle issue in `requirements.txt`.
+
+A `#` character does not always indicate a comment.
+
+For example:
+
+`git+https://example.com/repo.git#egg=mypackage`
+
+The fragment `#egg=mypackage` contains important package information.
+
+A naive implementation using `line.split("#")[0]` would remove that information.
+
+The project therefore recognises comments only when `#` appears at the beginning of a line or after whitespace.
+
+### Backslash continuations
+
+A dependency declaration can span multiple physical lines using a backslash.
+
+The parser first joins those physical lines into logical lines and then parses the complete requirement.
+
+### pip-specific options
+
+The parser also filters options that are not package requirements.
+
+Examples include:
+
+- `--index-url`
+- `--find-links`
+- `-e`
+- `--hash=...`
+
+Hash pins are metadata about the artifact rather than part of the package's version specifier.
+
+### Poetry caret and tilde constraints
+
+Poetry supports version constraints using `^` and `~`.
+
+These are not directly identical to PEP 440 specifiers.
+
+The project converts them into equivalent version ranges.
+
+For example:
+
+`^1.2.3` becomes:
+
+`>=1.2.3,<2.0.0`
+
+But:
+
+`^0.2.3` becomes:
+
+`>=0.2.3,<0.3.0`
+
+And:
+
+`^0.0.3` becomes:
+
+`>=0.0.3,<0.0.4`
+
+This is important because before version 1.0, the minor or patch component can carry compatibility significance.
+
+Similarly:
+
+`~1.2.3` becomes:
+
+`>=1.2.3,<1.3.0`
+
+The conversion must consider how many components are present in the original constraint.
+
+### Development dependencies
+
+The project identifies development dependency groups through names such as `dev`, `test`, `lint`, `docs`, and `typing`.
+
+These dependencies are excluded by default because breaking production dependencies is generally more urgent than breaking development tooling.
+
+The user can enable them with:
+
+`--include-dev`
+
+### Merging dependencies
+
+A project may declare the same package in multiple manifests.
+
+The parser merges dependencies using canonical package names.
+
+A runtime declaration takes precedence over a development-only declaration.
+
+After parsing, the analysis pipeline has a normalised list of dependencies.
+
+## 6. Environment inspection and version resolution
+
+After parsing manifests, the system determines which version should be considered the current or old version.
+
+This is handled by `environment.py` and the orchestration logic in `analysis.py`.
+
+There are two important questions:
+
+1. Which version of the package is installed?
+2. Which import name corresponds to the distribution name?
+
+### Installed versions
+
+The project uses:
+
+`importlib.metadata.distributions()`
+
+to inspect the installed distributions and retrieve their version metadata.
+
+Package names are canonicalised according to Python package-name normalisation rules.
+
+For example, capitalisation differences and equivalent separator variations should not result in duplicate package identities.
+
+### Distribution-to-import mapping
+
+As mentioned earlier, the import name and installation name can differ.
+
+The system uses:
+
+`metadata.packages_distributions()`
+
+to learn which installed distribution provides a particular import namespace.
+
+For additional coverage, it has a known-alias mapping table.
+
+For instance:
+
+`scikit-learn → sklearn`
+
+This matters because dependency manifests contain distribution names, while the AST scanner discovers import names.
+
+### Choosing the from-version
+
+The project follows a preference order when determining the old version:
+
+1. An explicit `--from` argument.
+2. An exact version pin in the manifest.
+3. The currently installed version.
+4. The newest release satisfying the declared specifier.
+
+If a dependency is not installed and its declared version is not sufficiently explicit, the tool does not blindly assume a version that the application never actually uses.
+
+The design principle is to avoid analysing the wrong baseline.
+
+### Avoiding unnecessary analysis
+
+Another optimisation is that dependencies with zero recorded usages can be skipped entirely.
+
+If the project declares a library but never imports or uses it, there is little reason to download and compare two versions of that package.
+
+This can save substantial network and extraction work.
+
+The analyser is therefore driven by the actual dependency usages, not merely by the number of lines in a requirements file.
+
+## 7. AST: the technical foundation of the project
+
+Now I will explain the central technique used throughout the project.
+
+AST stands for **Abstract Syntax Tree**.
+
+An AST is a tree representation of source code.
+
+Instead of treating a Python file as plain text, the AST parser converts its syntax into structured nodes.
+
+Consider the following Python statement:
+
+`np.array(values, dtype=np.float)`
+
+A normal text-based tool sees a string.
+
+An AST parser represents it approximately as:
+
+- A `Call` node.
+- A function expression represented by an `Attribute` node.
+- A root `Name` node representing `np`.
+- A positional argument representing `values`.
+- A keyword argument named `dtype`.
+- A nested `Attribute` node representing `np.float`.
+
+This structure lets the analyser understand what the code is doing syntactically.
+
+The most important property is:
+
+**`ast.parse()` does not execute the source code.**
+
+It only parses the grammar and creates an AST.
+
+This is critical because DepAnalyzer examines arbitrary third-party packages downloaded from PyPI.
+
+It should never need to execute those packages merely to understand their API.
+
+### Why not import the package?
+
+The obvious alternative would be:
+
+1. Install the old package version.
+2. Import the package.
+3. Use `dir()` or `inspect`.
+4. Repeat for the new package version.
+5. Compare the results.
+
+This approach has several serious problems.
+
+First, `dir()` is largely a flat view. It does not provide a complete representation of nested public API paths.
+
+For example, seeing `numpy.random` does not automatically give a complete description of `numpy.random.seed`.
+
+Second, two versions of a compiled package may not be safely importable into the same Python interpreter simultaneously.
+
+But DepAnalyzer needs to compare both versions at the same time.
+
+Third, importing a package runs its module-level code.
+
+A package downloaded from PyPI could execute arbitrary code on the user's machine.
+
+A dependency-safety tool should not create a new code-execution risk.
+
+AST parsing solves these problems.
+
+The tool can download the artifacts, read their source files, parse them as syntax trees, and build representations of both versions without installing or importing either version.
+
+## 8. Project source scanning
+
+The next major component is:
+
+`scanner.py`
+
+Its purpose is to scan the Python source files of the user's project and record every place where the project interacts with the APIs of tracked dependencies.
+
+However, simply searching for import statements or matching words is not enough.
+
+The scanner needs to understand:
+
+- Which imported package a name refers to.
+- Which symbol is accessed.
+- Whether the symbol is called.
+- How many positional arguments are passed.
+- Which keyword arguments are supplied.
+- Whether `*args` or `**kwargs` is used.
+- Whether a local variable shadows an imported package.
+- Whether an object was created by a dependency function.
+
+The scanner therefore performs scope-aware AST traversal and records detailed `Usage` objects.
+
+There are three especially important mechanisms.
+
+### Mechanism 1: Longest attribute chain wins
+
+Consider:
+
+`np.random.seed(0)`
+
+The AST represents this as nested attribute nodes.
+
+Conceptually:
+
+`Attribute(seed, Attribute(random, Name(np)))`
+
+A naive AST visitor might record:
+
+`numpy.random`
+
+and then separately record:
+
+`numpy.random.seed`
+
+That would create duplicate or incomplete usage information.
+
+The project solves this using a helper called `_flatten`.
+
+It walks through nested `ast.Attribute` nodes until it reaches the root name.
+
+It collects the attributes and then reverses them to produce the full chain.
+
+For the example:
+
+- Root: `np`
+- Attributes: `random`, `seed`
+
+The import mapping converts `np` to `numpy`.
+
+The final recorded symbol becomes:
+
+`numpy.random.seed`
+
+The scanner also uses a `_handled` set.
+
+It records the identities of the AST nodes already consumed by the longest chain.
+
+That prevents the normal AST traversal from visiting the nested attribute nodes again and generating duplicate usage records.
+
+This is the **longest-chain-wins** mechanism.
+
+### Mechanism 2: Scope tracking
+
+This is one of the most important precision mechanisms in the scanner.
+
+Consider:
+
+`import pandas as pd`
+
+Now imagine a function:
+
+`def shadowing_is_not_a_usage(pd):`
+
+Inside this function, `pd` is a function parameter.
+
+It is not the Pandas module.
+
+If the scanner simply checks whether the name `pd` was imported at the module level, it might incorrectly report this as a Pandas usage:
+
+`pd.read_csv("nope.csv")`
+
+That would be a false positive.
+
+To prevent this, the scanner maintains a **scope stack**.
+
+When it enters a function or class, it creates a new scope containing names bound inside that scope.
+
+The binding collector recognises:
+
+- Function parameters.
+- Assignments.
+- Annotated assignments.
+- Augmented assignments.
+- Walrus assignments.
+- `for` loop targets.
+- `with ... as` bindings.
+- `except ... as` bindings.
+- Comprehension targets.
+- Function definitions.
+- Class definitions.
+- Other relevant local bindings.
+
+The system computes which names shadow imported names.
+
+There are two important exclusions.
+
+First, names imported inside the current scope must not be treated as shadowing names. They are actual local imports.
+
+Second, names declared `global` or `nonlocal` belong to an outer scope and should not be classified as local shadows.
+
+When a name is looked up, the scanner walks the scope stack from the innermost scope outward.
+
+If it finds a shadowing binding, it stops and does not continue searching for an imported name in an outer scope.
+
+This correctly handles variable shadowing.
+
+### Decorators and default arguments
+
+There is also a subtle Python semantic detail.
+
+Consider:
+
+`@np.vectorize`
+
+or:
+
+`def f(x=np.pi):`
+
+Decorators and default argument expressions are evaluated in the enclosing scope when the function is defined.
+
+They are not evaluated inside the new function-local scope.
+
+Therefore, the scanner visits decorators and default arguments before pushing the function's new scope.
+
+This preserves Python's actual name-resolution behaviour.
+
+### Mechanism 3: Receiver tracking
+
+This is another major feature.
+
+Consider:
+
+`frame = pd.read_csv(path)`
+
+followed by:
+
+`frame.append(row)`
+
+The second line does not mention Pandas explicitly.
+
+A scanner that only identifies imported package names cannot confidently connect `frame.append()` to `pandas.DataFrame.append`.
+
+The scanner therefore implements a limited form of **local receiver tracking**.
+
+When it encounters an assignment such as:
+
+`frame = pd.read_csv(path)`
+
+it identifies the producer expression and records an association between the variable and the dependency method that produced it.
+
+Conceptually:
+
+`frame → pandas.read_csv`
+
+Later, when it sees:
+
+`frame.append(row)`
+
+the scanner records:
+
+- Symbol: `append`
+- Receiver: `pandas.read_csv`
+- Is call: true
+- Number of positional arguments: one
+- Keyword arguments: `ignore_index`, if supplied
+- Source file and line number.
+
+The scanner does not attempt to perform complete type inference.
+
+It only preserves the immediate producer relationship.
+
+The actual return type is resolved later using the dependency's API surface.
+
+This is intentional because the scanner should remain independent of the internal type system of every library.
+
+### Recording the call shape
+
+Every relevant usage contains more than just an API name.
+
+The `Usage` structure records information such as:
+
+- Fully qualified symbol name, where known.
+- Source filename.
+- Line number.
+- Whether the usage is a call.
+- Whether it is an import.
+- Positional argument count.
+- Keyword argument names.
+- Whether `*args` is present.
+- Whether `**kwargs` is present.
+- Receiver information.
+- A source-code snippet.
+
+Why is this necessary?
+
+Because a dependency change does not necessarily break every caller of a function.
+
+For example, removing an optional parameter does not break a call that never supplied that parameter.
+
+The project therefore records the exact shape of each call site so that the impact module can test it later.
+
+The difference between this scanner and a simple grep-based solution is that it understands syntactic structure, scope, and the way a symbol is called.
+
+## 9. PyPI communication and package artifact downloading
+
+Now that the user's code has been scanned, the system needs to inspect the dependency's old and new versions.
+
+This responsibility is handled by:
+
+`pypi.py`
+
+The module communicates with the public PyPI JSON API using `urllib.request`.
+
+It needs to answer questions such as:
+
+- Which releases exist?
+- Which artifacts are available for a particular release?
+- Which artifact should be downloaded?
+- Is a release valid as an upgrade target?
+
+### Version filtering
+
+The project uses the `packaging.version.Version` implementation.
+
+It filters out:
+
+1. Releases with no downloadable artifacts.
+2. Releases for which every artifact is yanked.
+3. Invalid or non-PEP-440 version strings.
+4. Pre-releases unless the user explicitly enables them using `--pre`.
+
+A yanked release is one that the package maintainer has marked as unsuitable for normal use.
+
+The analyser should not recommend an unusable or intentionally withdrawn release.
+
+Likewise, pre-release versions should not become default upgrade targets.
+
+### Selecting an artifact
+
+A Python release may contain many artifacts.
+
+For example, NumPy may publish separate wheels for:
+
+- Windows.
+- Linux.
+- macOS.
+- Different Python versions.
+- Different CPU architectures.
+
+However, DepAnalyzer mainly needs the package's `.py` and `.pyi` files.
+
+Those files are normally identical across the different wheels of the same release.
+
+The compiled binary extensions may differ, but the tool does not directly inspect their compiled implementation.
+
+Therefore, the project selects the cheapest information-equivalent artifact.
+
+Its preference order is:
+
+1. A pure-Python wheel, identified by the `none-any` platform tag.
+2. The smallest platform-specific wheel.
+3. A source distribution as a last resort.
+
+This reduces download size without losing the source and stub information needed for static API analysis.
+
+### Why not install the package?
+
+The project downloads the artifact but does not install it.
+
+The downloaded wheel or source archive is treated as data.
+
+It is subsequently processed by the extractor.
+
+### Error handling
+
+Network failures are converted into project-specific exceptions such as `PyPIError` and `OfflineError`.
+
+A failure for one dependency is recorded against that dependency rather than necessarily stopping the entire analysis.
+
+The project also supports offline operation when the relevant artifacts are already cached.
+
+## 10. Caching: reducing repeated network and processing work
+
+Downloading and parsing large packages can be expensive.
+
+For example, a full analysis may involve several versions of NumPy and Pandas, each containing many Python files.
+
+The project therefore uses a persistent file-based cache implemented in:
+
+`cache.py`
+
+There are three important categories of cached information:
+
+1. PyPI JSON metadata.
+2. Downloaded package artifacts.
+3. Extracted and serialised API surfaces.
+
+Caching the API surface is particularly valuable.
+
+If a package version has already been analysed, the tool does not need to download the archive and parse all its source files again.
+
+### Cache expiry
+
+The project uses different cache lifetimes depending on whether the underlying information can change.
+
+A package's overall project metadata can change when a new version is published.
+
+Therefore, it is cached for approximately one day.
+
+A specific published release is treated as immutable, so its release metadata can be cached indefinitely.
+
+This is an example of **matching cache lifetime to data mutability**.
+
+### Atomic cache writes
+
+The project writes cache data to a temporary file and then replaces the final cache file.
+
+This avoids leaving a partially written cache file if the process terminates during a write.
+
+If a cached JSON file is corrupted or incomplete, the system can treat it as a cache miss and retrieve or rebuild the data.
+
+The cache is an optimisation. A cache failure should reduce performance, not change the correctness of the analysis.
+
+### Surface format versioning
+
+The API-surface cache includes a version number:
+
+`SURFACE_FORMAT = 11`
+
+If the extractor's logic changes, incrementing this value invalidates previously generated surfaces.
+
+Without cache versioning, an old cached API representation could silently be reused after the extraction algorithm changes.
+
+## 11. Extracting the dependency's API surface
+
+Now I come to one of the most substantial components:
+
+`extractor.py`
+
+The objective is to understand what public APIs are available in each version of a dependency.
+
+The extractor reads the downloaded wheel or source distribution and constructs an object called:
+
+`ApiSurface`
+
+An API surface is a structured representation of the publicly accessible symbols in a package.
+
+It includes information such as:
+
+- Fully qualified symbol names.
+- Symbol kinds.
+- Function and method parameters.
+- Parameter positions.
+- Whether parameters have defaults.
+- Whether parameters can be positional or keyword-based.
+- Return annotations.
+- Class and inheritance information.
+- Module information.
+- Re-export relationships.
+
+The extractor needs to understand the old version and the new version independently.
+
+For example:
+
+`ApiSurface(Numpy 1.23.5)`
+
+and:
+
+`ApiSurface(Numpy 1.24.0)`
+
+These two objects are later passed to the differ.
+
+### Reading wheel files in memory
+
+A wheel is essentially a ZIP archive.
+
+The extractor uses `zipfile` to read its contents.
+
+A source distribution is a compressed tar archive and is read using `tarfile`.
+
+The archive is not installed or extracted to a directory.
+
+The extractor collects Python source and stub files into an in-memory mapping.
+
+Conceptually, it has a mapping like:
+
+`archive_path → file_contents`
+
+This is useful for both security and testing.
+
+For example, the extractor can receive a dictionary containing a Python source file as bytes and build a real API surface without requiring a network download or even a physical archive file.
+
+### Why parse `.py` files?
+
+Python source files contain class definitions, functions, attributes, module structure, imports, and other information about a package's API.
+
+The extractor parses them with `ast`.
+
+It can inspect the AST nodes without executing the source.
+
+### Why parse `.pyi` files as well?
+
+This is extremely important.
+
+A `.pyi` file is a Python type-stub file.
+
+It contains declarations and type signatures without the actual function implementations.
+
+For example:
+
+`def read_csv(filepath_or_buffer: str, *, sep: str = ...) -> DataFrame: ...`
+
+The stub tells us that `read_csv` returns a `DataFrame`.
+
+Stub files are useful for two reasons.
+
+First, some libraries implement their functionality in compiled C or C++ extensions. The Python implementation may not be available as readable source, but a stub may still describe the public signature.
+
+Second, stubs often provide return-type annotations that are essential for receiver resolution.
+
+The project therefore parses both `.py` and `.pyi` files.
+
+The stubs can provide more precise API information and overlay the corresponding source definitions where appropriate.
+
+### Signature representation
+
+The extractor converts function definitions into structured `Symbol` and `Param` objects.
+
+A parameter contains information such as:
+
+- Parameter name.
+- Parameter kind.
+- Whether a default value exists.
+- Its position among positionally passable parameters.
+
+It also exposes properties such as:
+
+- `accepts_keyword`
+- `accepts_positional`
+
+The five parameter kinds correspond to Python's actual calling conventions, including positional-only, positional-or-keyword, variadic positional, keyword-only, and variadic keyword parameters.
+
+For a function, the extractor also records its return annotation where it can read one.
+
+This information allows the differ to compare function signatures instead of merely comparing function names.
+
+## 12. Re-export resolution
+
+A particularly important challenge is that the symbol's physical definition location may differ from its public import path.
+
+For example, a user may write:
+
+`np.array`
+
+But the actual implementation may be in an internal NumPy submodule and then re-exported from the top-level package.
+
+If the extractor only records where symbols are physically defined, it could miss the name that users actually call.
+
+The project therefore resolves **re-exports**.
+
+Consider a chain where module A re-exports a symbol from module B, and module B re-exports it from module C.
+
+The extractor follows the chain until it reaches the actual definition.
+
+However, real packages can have circular imports.
+
+So re-export resolution uses a depth cap of approximately eight levels to prevent infinite recursion.
+
+### Re-exported classes
+
+There is another detail.
+
+Suppose a class is re-exported under a public name.
+
+The extractor must carry its methods along with it.
+
+Otherwise, the public surface would contain the class but omit its methods.
+
+This matters because users generally access the public class path, not the internal implementation path.
+
+For example, users write:
+
+`pandas.DataFrame.append`
+
+They do not write:
+
+`pandas.core.frame.DataFrame.append`
+
+The extractor therefore makes the methods available under the public class name as well.
+
+## 13. Inheritance resolution
+
+Re-exports are not the only issue.
+
+A class also inherits methods from its base classes.
+
+For example, in Pandas, many methods used through `DataFrame` are inherited from `NDFrame`.
+
+If the extractor only records methods directly declared inside the `DataFrame` class, it would miss many methods that users can actually call.
+
+The project therefore resolves base-class inheritance.
+
+Its `members_of()` logic walks base classes first, then lets the class's own definitions override inherited definitions.
+
+This is similar to the ordering expected from Python's method-resolution behaviour.
+
+It uses:
+
+- A depth cap to avoid runaway recursion.
+- A `seen` set to prevent inheritance cycles.
+- A member cache to avoid repeatedly traversing the same class hierarchy.
+
+The result is a more complete representation of the public API available through each class.
+
+## 14. Modules and `__all__` entries
+
+The extractor also treats modules themselves as symbols.
+
+Why is that important?
+
+Suppose a complete module is removed.
+
+For example:
+
+`pandas.util.testing`
+
+If the module disappears, users may receive an `ImportError`.
+
+There may not be a single individual function removal that adequately represents this change.
+
+Therefore, the module itself must be part of the API surface.
+
+The extractor also reads names declared in `__all__`.
+
+These names represent symbols that the package explicitly intends to expose.
+
+If a name is promised in `__all__` and disappears in the new version, that can be an API-breaking change even if another extractor path did not discover it.
+
+## 15. Dynamic deprecation shims and PEP 562 `__getattr__`
+
+This is one of the most interesting and difficult parts of the project.
+
+Consider a popular NumPy API:
+
+`np.float`
+
+NumPy deprecated and later removed aliases such as `np.float`, `np.int`, and `np.bool`.
+
+The problem is that some of these deprecated names were not represented as normal function or variable definitions.
+
+Instead, they were provided through a module-level `__getattr__` mechanism.
+
+This is related to **PEP 562**, which allows a Python module to define `__getattr__`.
+
+When code accesses an attribute that does not otherwise exist, the module-level function can dynamically decide what to return.
+
+Consider a simplified example:
+
+`_DEPRECATED = {"float": float, "int": int}`
+
+Then the module defines:
+
+`def __getattr__(name):`
+
+It checks whether the requested name exists in the deprecated registry and returns the corresponding object.
+
+This creates a problem for ordinary AST extraction.
+
+The deprecated API may:
+
+- Not appear as a normal assignment.
+- Not appear in the `.pyi` stub.
+- Exist only through a runtime attribute lookup shim.
+
+Ironically, the names that are about to disappear may be the hardest to detect.
+
+### Project's heuristic solution
+
+DepAnalyzer implements a heuristic extractor for these dynamic shim names.
+
+It first looks for a module-level `__getattr__`, rather than a class-level one.
+
+If it finds one, it builds a table of module-level literal string collections.
+
+It then looks for names registered in several forms, including:
+
+1. Subscript assignments.
+2. Dictionary literals.
+3. `.update()` calls.
+4. Conditions such as `if name in _DEPRECATED`.
+
+The extractor also uses hint lists to distinguish live deprecation registries from registries containing names that were already removed.
+
+Finally, it checks that extracted names are valid Python identifiers.
+
+This is a heuristic rather than a general symbolic execution engine.
+
+It works because many real deprecation shims follow conventional patterns.
+
+A library that computes the names dynamically or loads them from an external data file could defeat this mechanism.
+
+The project guide reports that the NumPy 1.24 evaluation case successfully detected all five expected scalar aliases.
+
+The important point is that the system attempts to recognise a category of API changes that a naive source or stub parser would otherwise miss.
+
+## 16. Partial API surfaces and honest reporting
+
+There is another important design decision.
+
+Some Python packages contain compiled extensions.
+
+If a compiled extension has no readable Python source or stub counterpart, the extractor cannot claim that it has discovered the complete public API.
+
+Similarly, `from x import *` makes some symbol relationships difficult to resolve statically.
+
+In these situations, the project sets:
+
+`surface.partial = True`
+
+The report can then warn that the package's API surface is partial.
+
+This is important because the tool should not imply that the analysis is complete when it knows that part of the API was not inspectable.
+
+The principle is:
+
+**Report uncertainty instead of pretending to have complete information.**
+
+## 17. API differ: comparing the two versions
+
+Once the extractor has produced two API surfaces, the next module is:
+
+`differ.py`
+
+Its responsibility is to compare:
+
+`ApiSurface(old_version)`
+
+against:
+
+`ApiSurface(new_version)`
+
+The output is a list of structured `Change` objects.
+
+The project recognises nine categories of API differences.
+
+### 1. SYMBOL_REMOVED
+
+A symbol existed in the old version but is missing from the new version.
+
+For example:
+
+`numpy.float`
+
+### 2. SYMBOL_ADDED
+
+A new symbol appears in the new version.
+
+This is generally informational because it does not usually break existing callers.
+
+### 3. SYMBOL_DEPRECATED
+
+A symbol still exists in the new version but is marked as deprecated.
+
+It may continue working, but the developer should prepare for future removal.
+
+### 4. KIND_CHANGED
+
+The kind of an API symbol has changed.
+
+For example, an API's exposed kind may change in a way that affects how it can be used.
+
+### 5. PARAM_REMOVED
+
+A parameter that existed in the old signature no longer exists in the new signature.
+
+For example:
+
+Old:
+
+`f(a, b=1)`
+
+New:
+
+`f(a)`
+
+### 6. PARAM_NOW_REQUIRED
+
+A parameter previously had a default value, but it no longer does.
+
+For example:
+
+Old:
+
+`f(a, b=1)`
+
+New:
+
+`f(a, b)`
+
+A caller that does not supply `b` may now fail.
+
+### 7. PARAM_NOW_KEYWORD_ONLY
+
+A parameter that could previously be supplied positionally can no longer be supplied positionally.
+
+### 8. PARAM_NOW_POSITIONAL_ONLY
+
+A parameter that previously accepted a keyword argument is now positional-only.
+
+### 9. PARAM_REORDERED
+
+The parameter position has changed.
+
+This can break callers that supply positional arguments.
+
+An important observation is that most of these change categories are about function parameters rather than merely removed symbol names.
+
+That is intentional.
+
+A function can keep exactly the same name and still become incompatible because its signature changed.
+
+## 18. Signature comparison and noise suppression
+
+The differ does more than compare two lists of function parameters.
+
+It also tries to avoid reporting changes that do not represent genuine API breakages.
+
+This is important because a dependency can have thousands of symbols, and reporting every superficial change would make the tool unusable.
+
+### Parameter defaults
+
+If a parameter loses its default value, the differ records:
+
+`PARAM_NOW_REQUIRED`
+
+### Parameter calling conventions
+
+If a parameter becomes keyword-only or positional-only, the differ identifies the change in calling convention.
+
+### Parameter reordering
+
+If a parameter's position changes, the differ records:
+
+`PARAM_REORDERED`
+
+The comparison is deterministic.
+
+The resulting changes are sorted by:
+
+1. Severity, descending.
+2. Qualified symbol name.
+3. Parameter name.
+
+Deterministic ordering matters because the reports can be generated in CI and compared between runs.
+
+### Suppression 1: `**kwargs`
+
+Consider a function that previously accepted a keyword named `b`.
+
+The new function might remove that explicitly named parameter but introduce `**kwargs`.
+
+The old caller can still legally pass `b` as a keyword, because the new function accepts arbitrary keyword arguments.
+
+The meaning may have changed if the argument is ignored, but this tool focuses on statically detectable compatibility problems rather than every possible behavioural difference.
+
+Therefore, the differ avoids treating that situation as a straightforward hard removal.
+
+### Suppression 2: re-export changes
+
+Suppose a package reorganises its internal modules but preserves the same public API.
+
+The symbol might change from a re-export to a concrete definition, or vice versa.
+
+That internal packaging change should not automatically be reported as an externally visible API break.
+
+The differ therefore distinguishes actual concrete symbol kinds such as functions, classes, methods, and attributes from re-export metadata.
+
+### Suppression 3: unreadable signatures
+
+If the extractor cannot read a signature, the differ does not assume that the signature is empty.
+
+Unknown information should not be interpreted as a real change.
+
+Otherwise, the tool could report false parameter removals for C-extension functions simply because their signatures were unavailable to the static extractor.
+
+### Suppression 4: ancestor collapsing
+
+Consider a module that has been removed:
+
+`pandas.util.testing`
+
+All of its nested functions and symbols disappear with it.
+
+Reporting hundreds of individual nested symbol removals would make the report extremely noisy.
+
+Instead, the differ collapses the removal into one ancestor-level finding and records how many nested symbols were also removed.
+
+This reduces the number of findings and makes the report easier to understand.
+
+The important point is that noise suppression happens inside the analysis algorithm, not merely when rendering the final report.
+
+## 19. Impact analysis: the most important module
+
+Now I come to the central module of the project:
+
+`impact.py`
+
+This module takes the API change list and the usage records generated by the scanner.
+
+It answers the most important question:
+
+**Does this change actually affect the way the user's code calls the dependency?**
+
+The differ might report 26,526 changes for a major Pandas version upgrade.
+
+But the application may use only a few of the affected APIs.
+
+Therefore, impact analysis is where the project becomes useful rather than simply reporting a large API diff.
+
+### Step 1: Resolving receiver usages
+
+Remember the earlier example:
+
+`frame = pd.read_csv(path)`
+
+followed by:
+
+`frame.append(row)`
+
+The scanner knows:
+
+- `pd` refers to Pandas.
+- `frame` was produced by `pandas.read_csv`.
+- The next call is `frame.append()`.
+
+But it does not yet know the type of `frame`.
+
+The impact module uses the old version's API surface.
+
+It looks up:
+
+`pandas.read_csv`
+
+The corresponding API symbol has a return annotation:
+
+`DataFrame`
+
+This annotation comes from the package's type stub.
+
+The impact module then resolves the public class name.
+
+The package may contain several qualified representations of the class, for example:
+
+`pandas.DataFrame`
+
+and:
+
+`pandas.core.frame.DataFrame`
+
+The project selects the most public qualified name, preferring the representation with fewer dots.
+
+It then rewrites the usage as:
+
+`pandas.DataFrame.append`
+
+Now the usage can be directly compared with the API diff.
+
+The implementation performs only one level of receiver tracking.
+
+For example, it can resolve a constructor or factory call followed by a method call.
+
+It does not attempt to follow arbitrary chains such as:
+
+`df = helper(df)`
+
+because that would require a much more complete form of type inference.
+
+If the receiver cannot be resolved confidently, the project drops that usage rather than inventing a type.
+
+This is an intentional precision decision.
+
+### Step 2: Building a usage index
+
+The impact module creates a `UsageIndex`.
+
+It uses two hash-map-based indexes.
+
+The first is an exact-symbol index.
+
+It supports lookups such as:
+
+`pandas.DataFrame.append`
+
+The second is a prefix index.
+
+This is needed for removals.
+
+For example, removing:
+
+`pandas.util.testing`
+
+also affects usages of:
+
+`pandas.util.testing.assert_frame_equal`
+
+A lookup of the module's prefix must therefore find references to its nested symbols.
+
+The exact index is used for signature changes because a change to one symbol should not automatically be attributed to every child symbol.
+
+The prefix index is used for removals because removing a parent module also breaks its descendants.
+
+Building the index takes approximately linear time in the total symbol depth, and the resulting lookups are dictionary-based.
+
+A nested loop over every change and every usage would have a cost proportional to:
+
+`O(U × C)`
+
+where `U` is the number of usages and `C` is the number of changes.
+
+That would be particularly inefficient for a package with tens of thousands of API changes.
+
+The indexes make the intersection substantially more efficient.
+
+### Step 3: Call-site trip testing
+
+This is one of the most important parts of the project.
+
+A signature change does not necessarily break every caller.
+
+Consider the following old signature:
+
+`f(a, b=1)`
+
+And the new signature:
+
+`f(a)`
+
+Now consider five different usages.
+
+**Case 1:**
+
+`f(1)`
+
+This call is safe.
+
+The caller never supplied `b`, so removing the optional parameter does not affect it.
+
+No finding should be generated.
+
+**Case 2:**
+
+`f(1, b=2)`
+
+This call is broken.
+
+It supplies a keyword that no longer exists.
+
+The project assigns CRITICAL severity.
+
+**Case 3:**
+
+`f(1, 2)`
+
+This call is also broken.
+
+It supplies two positional arguments, but the new signature accepts only one.
+
+The project assigns HIGH severity.
+
+**Case 4:**
+
+`f(1, **opts)`
+
+The analyser cannot know statically whether `opts` contains the removed keyword.
+
+It therefore reports the possibility at LOW severity instead of pretending to know for certain.
+
+**Case 5:**
+
+`handler = f`
+
+This is just a reference to the function, not a call.
+
+It should not be reported as a failing call site merely because a parameter was removed.
+
+This example demonstrates why the scanner records call shape rather than simply recording the API name.
+
+### Parameter reordering and the `min()` comparison
+
+There is a particularly important false-positive guard for `PARAM_REORDERED`.
+
+Suppose a library removes one parameter from the middle of a function signature containing 15 parameters.
+
+As a result, nine parameters after that position may shift.
+
+The differ correctly identifies those nine position changes.
+
+But should every caller of that function receive nine findings?
+
+No.
+
+Consider:
+
+`assert_series_equal(left, right)`
+
+This call passes only two positional arguments.
+
+If the parameter change occurred around position seven, this call never reaches the affected argument position.
+
+It should not be reported.
+
+The project compares the number of supplied positional arguments against:
+
+`min(old_position, new_position)`
+
+This identifies the earliest position at which the old and new signatures disagree.
+
+Only calls that actually reach or pass that position are flagged.
+
+The system also takes `*args` into account. When it cannot statically determine how many positional arguments are supplied, it avoids making an unjustified claim about a parameter reorder.
+
+This is one of the most important mechanisms for maintaining precision.
+
+### Why removals and signature changes are treated differently
+
+If a symbol is completely removed and my project references it, that is a genuine breaking problem.
+
+Even an import that is never called can fail because the symbol no longer exists.
+
+Therefore, symbol removals and relevant kind changes do not need the same call-shape test used for parameter changes.
+
+A removed symbol that is actually referenced is reported.
+
+A signature modification, however, requires a more detailed examination of the call site.
+
+That is why the system treats those two categories differently.
+
+## 20. Severity calculation
+
+The project has a severity system with five levels:
+
+- INFO
+- LOW
+- MEDIUM
+- HIGH
+- CRITICAL
+
+These are implemented using an integer-based enum.
+
+The base severity table assigns an initial severity to each category of change.
+
+For example:
+
+| Change type | Base severity |
+|---|---|
+| SYMBOL_REMOVED | CRITICAL |
+| KIND_CHANGED | HIGH |
+| PARAM_REMOVED | HIGH |
+| PARAM_NOW_REQUIRED | HIGH |
+| PARAM_NOW_POSITIONAL_ONLY | MEDIUM |
+| PARAM_NOW_KEYWORD_ONLY | MEDIUM |
+| PARAM_REORDERED | MEDIUM |
+| SYMBOL_DEPRECATED | LOW |
+| SYMBOL_ADDED | INFO |
+
+However, this is only the base severity.
+
+The actual risk is decided by the impact module after it knows which usages are affected.
+
+For example, a removed parameter might result in:
+
+- CRITICAL if the caller supplies that removed keyword.
+- HIGH if the caller passes too many positional arguments.
+- LOW if the argument may be forwarded dynamically.
+- No finding if the caller never supplied the argument.
+
+This is the reason severity is assigned after the intersection rather than directly from the library's API diff.
+
+### The overall package risk
+
+A package's final risk is derived from its actual impact findings.
+
+If there are no impacts, its risk is LOW.
+
+If there are impacts, the package risk is the highest severity among those findings.
+
+The number of API changes in the library does not directly determine the risk score.
+
+That is a very important design principle.
+
+## 21. Suggested migrations
+
+After detecting an impact, the tool also attempts to suggest a migration.
+
+The project has three levels of suggestions.
+
+### Tier 1: Hand-written migration guidance
+
+For well-known breaking changes, the tool has curated migration messages.
+
+There are 11 such entries in the project.
+
+Examples include:
+
+- Replace `np.float` with the built-in `float` or an appropriate NumPy scalar type.
+- Replace `pandas.DataFrame.append` with `pandas.concat`.
+- Replace `pandas.util.testing` with `pandas.testing`.
+- Replace `scipy.misc.imread` with a supported image-reading library.
+
+These are hand-written because popular breaking changes often have a clear migration path.
+
+### Tier 2: Guessed replacement
+
+If there is no hand-written migration, the tool attempts to locate a symbol with the same final name in the new API surface.
+
+It prefers a less deeply nested candidate.
+
+This can help identify cases where an API moved rather than disappeared.
+
+### Tier 3: Generic guidance
+
+If no suitable replacement can be identified, the tool provides generic advice based on the type of change.
+
+For example:
+
+- Stop passing a removed parameter.
+- Pass a newly required argument explicitly.
+- Use keyword arguments to avoid depending on parameter order.
+
+The report also includes a reason describing why the specific call site is affected.
+
+So instead of merely saying that a parameter was removed, it can state that a call site still passes the removed keyword.
+
+This makes the result actionable.
+
+## 22. Report generation and output formats
+
+After impact analysis is completed, the system generates the final report.
+
+This is handled by:
+
+`report.py`
+
+The tool supports three output formats.
+
+### Terminal report
+
+The terminal renderer uses coloured output to distinguish severity levels.
+
+Findings are grouped into three categories:
+
+1. Risky packages — packages with actual impact findings.
+2. Safe packages — packages analysed successfully with no relevant impacts.
+3. Failed packages — packages that could not be analysed because of an error.
+
+Showing safe results is important.
+
+For example, if Requests has six API changes but none of them affects the project, that is useful information. It tells the developer that the upgrade can be considered low risk from the perspective of the analysed usages.
+
+The report also displays the number of total API changes alongside the number of actual findings.
+
+That makes the reduction from the enormous library-level diff to the small project-specific impact list immediately visible.
+
+### HTML report
+
+The HTML output is a single self-contained file.
+
+It includes its styling directly.
+
+It does not require a JavaScript framework or external assets.
+
+This is useful for sharing the report or attaching it to a CI job.
+
+### JSON report
+
+The JSON output is machine-readable.
+
+It can be consumed by another script or automated workflow.
+
+The project keeps the underlying `AnalysisResult` structured, and the three renderers format that same result rather than implementing separate analysis logic.
+
+## 23. CI integration and exit codes
+
+Another important use case is continuous integration.
+
+A developer can run the analyser before merging a dependency-upgrade pull request.
+
+For example:
+
+`depanalyzer . --fail-on high --json risk.json`
+
+The `--fail-on` option allows the user to define the minimum severity that should cause a failure.
+
+The supported values include:
+
+- `none`
+- `low`
+- `medium`
+- `high`
+- `critical`
+
+The project has three distinct exit codes.
+
+- Exit code 0 indicates that the run completed without reaching the configured failure threshold.
+- Exit code 1 indicates that findings reached or exceeded the configured threshold.
+- Exit code 2 indicates that the analyser encountered an error or was interrupted.
+
+This distinction is important.
+
+A risky dependency upgrade is not the same as a broken analyser.
+
+CI can therefore distinguish between a code-quality decision and a tool execution failure.
+
+Progress messages are sent to standard error, while the report is sent to standard output.
+
+This is useful because a command such as:
+
+`depanalyzer . -v > report.txt`
+
+can save the clean report to a file while still displaying progress messages in the terminal.
+
+## 24. Complete example: detecting pandas.DataFrame.append removal
+
+Now I will connect the whole architecture using one of the most important examples in the project.
+
+Suppose a Python project currently uses Pandas 1.5.3 and wants to upgrade to Pandas 2.0.0.
+
+The source code contains:
+
+`import pandas as pd`
+
+Then:
+
+`frame = pd.read_csv(path)`
+
+And later:
+
+`frame.append(row)`
+
+The question is whether the final `append()` call will still work after upgrading Pandas.
+
+### Stage 1: Parse the CLI command
+
+The developer runs:
+
+`depanalyzer demo/sample_project -p pandas --to 2.0.0`
+
+The CLI parses the arguments and constructs an `AnalysisOptions` object.
+
+### Stage 2: Read dependency manifests
+
+The parser reads the requirements file and discovers the existing Pandas version:
+
+`pandas==1.5.3`
+
+The target version is supplied through `--to 2.0.0`.
+
+### Stage 3: Map the import name
+
+The environment module determines that the distribution name `pandas` corresponds to the import name `pandas`.
+
+### Stage 4: Scan the user's Python files
+
+The scanner finds:
+
+`import pandas as pd`
+
+It records the relationship:
+
+`pd → pandas`
+
+Next, it encounters:
+
+`frame = pd.read_csv(path)`
+
+It records that `frame` was produced by the dependency function:
+
+`pandas.read_csv`
+
+Finally, it encounters:
+
+`frame.append(row)`
+
+The scanner sees that `frame` is not an imported module alias.
+
+Instead, it is a variable associated with the producer function `pandas.read_csv`.
+
+Therefore, it records a usage containing:
+
+- Symbol: `append`
+- Receiver: `pandas.read_csv`
+- Call status: true
+- Positional argument count: one
+- Relevant keyword arguments.
+- Source filename and line number.
+
+At this stage, the scanner does not need to know what `read_csv` returns.
+
+### Stage 5: Download the old and new versions
+
+The PyPI client downloads the Pandas 1.5.3 and 2.0.0 artifacts.
+
+It selects a suitable wheel and caches it.
+
+Neither package is installed.
+
+### Stage 6: Build the old API surface
+
+The extractor reads the Pandas 1.5.3 archive.
+
+It parses the relevant source and stub files.
+
+It discovers that:
+
+`pandas.DataFrame`
+
+is a public class.
+
+It follows the relevant re-export paths and resolves the class's inherited members.
+
+It finds:
+
+`pandas.DataFrame.append`
+
+This method exists in the old API surface.
+
+The extractor also discovers the return annotation of:
+
+`pandas.read_csv`
+
+The annotation indicates:
+
+`DataFrame`
+
+### Stage 7: Build the new API surface
+
+The extractor processes Pandas 2.0.0 in the same way.
+
+This time:
+
+`pandas.DataFrame.append`
+
+is absent.
+
+### Stage 8: Diff the API surfaces
+
+The differ compares the two API surfaces.
+
+It produces a change:
+
+`SYMBOL_REMOVED`
+
+for:
+
+`pandas.DataFrame.append`
+
+The full release may contain thousands of additional API changes, but those are not automatically considered relevant to the current application.
+
+### Stage 9: Resolve the receiver
+
+The impact module receives the scanner's usage:
+
+`Usage(symbol="append", receiver="pandas.read_csv")`
+
+It looks up `pandas.read_csv` in the old API surface.
+
+Its return annotation is `DataFrame`.
+
+The class index maps that to the public class:
+
+`pandas.DataFrame`
+
+The usage is rewritten as:
+
+`pandas.DataFrame.append`
+
+Now the usage and the API removal refer to exactly the same symbol.
+
+### Stage 10: Perform impact analysis
+
+The usage index finds the source-code locations using the removed method.
+
+Because the method itself is removed, no further parameter-level trip test is needed.
+
+The removal is a real breaking change.
+
+The tool creates a CRITICAL finding anchored to the source file and line number.
+
+### Stage 11: Suggest a migration
+
+The migration table recognises:
+
+`pandas.DataFrame.append`
+
+It suggests using:
+
+`pandas.concat([df, other])`
+
+instead.
+
+### Stage 12: Generate the report
+
+Finally, the report shows:
+
+- The package.
+- The old version.
+- The new version.
+- The removed API.
+- The affected source locations.
+- The severity.
+- The suggested migration.
+
+This is the key example because it demonstrates why the project needs both AST-based source scanning and dependency API extraction.
+
+A basic import scanner would never understand that `frame.append()` is actually a call to `pandas.DataFrame.append`.
+
+## 25. Testing strategy
+
+The project has two separate testing mechanisms.
+
+The first is the unit-test suite.
+
+The second is the real-package evaluation harness.
+
+They serve different purposes.
+
+### Unit tests
+
+The guide reports:
+
+**153 collected tests across six test files.**
+
+These include tests for:
+
+- Dependency parsing.
+- AST scanning.
+- API extraction.
+- API diffing.
+- Impact mapping.
+- End-to-end execution.
+
+An important design decision is that most of these tests run completely offline.
+
+For example, `extractor.build_surface()` accepts a mapping of archive paths to file contents rather than requiring a physical wheel on disk.
+
+A test can provide synthetic Python source as bytes and receive a real `ApiSurface` object.
+
+Similarly, `differ.py` and `impact.py` depend only on the shared data models.
+
+Their tests can construct the required objects directly.
+
+This makes the core algorithms easy to isolate and test.
+
+The project guide reports that all 153 tests run in approximately one second without requiring a network connection.
+
+### Evaluation harness
+
+Unit tests can prove that a function behaves as expected for synthetic data.
+
+But they do not necessarily prove that the complete tool correctly analyses real packages.
+
+That is why the project contains a separate evaluation harness:
+
+`evals/run_eval.py`
+
+The evaluation corpus contains four hand-labelled real package upgrades.
+
+Each case contains two lists:
+
+- `expected`: APIs that should be reported because they were genuinely removed.
+- `forbidden`: APIs that survived and should not be reported as breaking changes.
+
+This is important because a tool could achieve 100% recall simply by reporting every API change.
+
+That would be useless in practice.
+
+The forbidden list checks that the tool also avoids false-positive findings for APIs that survived the same upgrade.
+
+### The four evaluation cases
+
+The cases include:
+
+1. NumPy 1.23.5 to 1.24.0, covering the removal of deprecated scalar aliases.
+2. Pandas 1.5.3 to 2.0.0, covering `DataFrame.append`.
+3. Pandas 1.5.3 to 2.0.0, covering the removed `pandas.util.testing` module.
+4. NumPy 1.26.4 to 2.0.0, covering another major-version upgrade with different removals.
+
+The four cases exercise several different mechanisms:
+
+- Dynamic deprecation-shim detection.
+- Receiver resolution through return annotations.
+- Module removal and ancestor collapsing.
+- Detection across another major release.
+
+The reported results are:
+
+- Expected symbols found: 9 out of 9.
+- Surviving APIs correctly kept quiet: 13 out of 13.
+- Evaluation cases passed: 4 out of 4.
+
+That corresponds to 100% recall and 100% precision on this small labelled evaluation corpus.
+
+However, I would explicitly state that nine expected symbols across four cases is a limited sample. It is useful evidence that the selected mechanisms work on these cases, but it does not prove 100% accuracy for arbitrary Python packages.
+
+That distinction is important.
+
+## 26. Performance and optimisation
+
+The project also measures the work performed during an analysis.
+
+There are several important stages:
+
+- Dependency parsing.
+- Project scanning.
+- PyPI metadata retrieval.
+- Artifact downloading.
+- API surface extraction.
+- API diffing.
+- Impact mapping.
+- Report rendering.
+
+The most expensive stages are generally downloading and extracting large package surfaces, particularly for packages such as NumPy and Pandas.
+
+The project uses several optimisations.
+
+### Skip packages with zero usages
+
+If a dependency has no recorded usages, the system skips downloading its old and new package artifacts.
+
+This is a substantial saving for projects with many dependencies.
+
+### Smallest-artifact selection
+
+The tool selects a pure-Python wheel when available, otherwise the smallest suitable platform wheel.
+
+Since the Python source and stubs are generally the same across wheels, this saves bandwidth.
+
+### Three-layer cache
+
+The tool caches:
+
+- PyPI metadata.
+- Downloaded artifacts.
+- Built API surfaces.
+
+The built surface cache is particularly important because it avoids both archive downloading and AST extraction on subsequent runs.
+
+### Prefer installed old versions
+
+If the old version already exists in the local environment, the tool can read it locally rather than downloading it again.
+
+### Member cache
+
+The extractor caches resolved class members so that it does not repeatedly traverse the same inheritance tree.
+
+### Hash indexes
+
+The impact module uses dictionary-based indexes rather than repeatedly comparing every usage with every change.
+
+This matters for large packages with tens of thousands of symbols.
+
+### In-memory archive processing
+
+Archives are read directly into memory without requiring extraction to temporary directories.
+
+The project also applies a maximum size to individual files read from an archive to avoid processing pathological generated files.
+
+### Measured runtime
+
+The project guide reports the following checked-in demo timings:
+
+- Full demo analysing three packages against their latest releases: approximately 55.5 seconds.
+- A single NumPy version comparison: approximately 4.74 seconds with a warmer cache.
+- Individual evaluation cases: approximately 10–22 seconds on a cold cache.
+
+These timings show that caching is not merely a cosmetic optimisation.
+
+For large packages, the cache is important because source extraction can be expensive.
+
+### What could make it faster?
+
+The implementation is currently single-threaded.
+
+The different package downloads are largely independent and I/O-bound.
+
+The archive extraction work is also independent per package and CPU-bound.
+
+A possible improvement would be to use:
+
+- `ThreadPoolExecutor` for independent downloads.
+- `ProcessPoolExecutor` for CPU-heavy extraction.
+
+This could provide meaningful speed improvements for large dependency lists.
+
+However, those forms of parallelism are proposed improvements, not implemented features in the described project.
+
+## 27. Security considerations
+
+Security is particularly important because the tool downloads packages from PyPI.
+
+The project makes one fundamental security decision:
+
+**It never executes the code it analyses.**
+
+More specifically:
+
+1. It downloads package artifacts but never installs them.
+2. It reads wheel and source archives in memory.
+3. It parses Python files with `ast`.
+4. It does not import the downloaded modules.
+5. It does not call `exec()` or `eval()` on the downloaded source.
+
+Why does this matter?
+
+A malicious package could execute code during installation or when imported.
+
+For example, typo-squatting and dependency-confusion attacks can exploit the fact that developers may accidentally download a malicious package.
+
+A tool whose purpose is dependency safety should not create that same risk by executing arbitrary PyPI code.
+
+AST parsing provides a way to inspect source syntax without executing it.
+
+### Remaining security limitations
+
+The project also has limitations that should be acknowledged.
+
+The downloaded artifact hashes are not currently verified against the digests published in PyPI metadata.
+
+There is also no total download-size cap on the HTTP response itself.
+
+A very large or malicious artifact could therefore consume excessive memory.
+
+The extractor limits individual file processing inside an archive, but that does not fully solve the issue of an excessively large download.
+
+A sensible future improvement would be to verify artifact hashes and enforce a total download-size limit.
+
+## 28. Project structure and modularity
+
+The project uses a standard Python `src` layout.
+
+The core package is located under:
+
+`src/depanalyzer/`
+
+The main modules are:
+
+| Module | Responsibility |
+|---|---|
+| `models.py` | Shared dataclasses and enums |
+| `parsers.py` | Dependency manifest parsing |
+| `environment.py` | Installed package versions and import mapping |
+| `pypi.py` | PyPI metadata and artifact download |
+| `cache.py` | Persistent file-based cache |
+| `extractor.py` | Build an API surface from package archives |
+| `scanner.py` | Scan the user's Python source and record usages |
+| `differ.py` | Compare two API surfaces |
+| `impact.py` | Intersect changes with real usages and calculate risk |
+| `report.py` | Terminal, HTML, and JSON output |
+| `analysis.py` | Overall orchestration |
+| `cli.py` | Command-line interface |
+
+There is also:
+
+- A `tests/` directory containing the unit tests.
+- An `evals/` directory containing the labelled real-upgrade evaluation corpus.
+- A `demo/` directory containing a sample project and generated reports.
+
+One of the most important design decisions is that `differ.py` and `impact.py` import only the shared models.
+
+They do not depend on the network, filesystem, or AST parser.
+
+They operate on structured input objects and produce structured output objects.
+
+That makes them easy to test independently.
+
+The shared models module provides the data contract between components.
+
+For example:
+
+- `Dependency`
+- `Usage`
+- `Symbol`
+- `Param`
+- `ApiSurface`
+- `Change`
+- `Impact`
+- `PackageReport`
+- `AnalysisResult`
+
+This is an important example of designing a modular pipeline around well-defined data structures.
+
+## 29. Important limitations
+
+I would also acknowledge what the current system cannot do.
+
+### Limitation 1: Static analysis cannot detect every behaviour change
+
+Suppose a library keeps the same function name and signature but changes the actual behaviour or return value.
+
+A purely static API comparison may not identify this behavioural incompatibility.
+
+### Limitation 2: Compiled APIs without stubs
+
+If a symbol is implemented only in a compiled extension and has no readable stub, the extractor may not be able to reconstruct it.
+
+The tool indicates a partial API surface in this situation.
+
+### Limitation 3: Dynamic API construction
+
+The deprecation-shim detection is heuristic.
+
+A package that dynamically constructs its attributes in an unusual way could be missed.
+
+### Limitation 4: Star imports
+
+A statement such as:
+
+`from x import *`
+
+makes it difficult to determine the precise origin of every symbol.
+
+The project flags the resulting API surface as potentially incomplete.
+
+### Limitation 5: Receiver tracking is limited
+
+The project performs one-level receiver tracking.
+
+It does not implement general-purpose type inference or interprocedural data-flow analysis.
+
+### Limitation 6: Conditional rebinding
+
+The scope model is conservative.
+
+For example, a conditional rebinding such as:
+
+`if flag: np = other`
+
+can cause usages later in that scope to be treated as shadowed even on a path where the original imported object would still be used.
+
+This can reduce recall.
+
+### Limitation 7: Dependency resolution
+
+The tool does not implement a complete dependency resolver.
+
+It relies on the already-installed environment and the project's declared version information.
+
+This is a deliberate choice because Python's dependency-resolution problem is substantially more complicated than simply querying PyPI for the latest release.
+
+### Limitation 8: Direct dependency focus
+
+The described project focuses on dependencies declared and selected in the analysed project's manifests. It does not provide complete transitive-dependency impact analysis.
+
+### Limitation 9: Evaluation size
+
+The real-upgrade evaluation corpus contains only four labelled cases.
+
+It is useful for validating specific mechanisms, but a larger corpus would provide stronger evidence.
+
+### Limitation 10: Operational maturity
+
+The project is pip-installable, but the supplied guide does not describe a published PyPI release or an automated CI workflow.
+
+The tool itself can return CI-friendly exit codes, but the project does not yet have the complete automated release and CI infrastructure that would make it a fully packaged production product.
+
+## 30. Future improvements
+
+There are several possible improvements.
+
+First, I would expand the evaluation corpus with more real package upgrades and additional negative cases.
+
+The purpose would be to measure both recall and false-positive behaviour across a wider set of libraries.
+
+Second, I would add automated CI to run the unit tests and evaluation suite.
+
+Third, I would verify downloaded artifact hashes against the metadata published by PyPI.
+
+I would also introduce a total download-size cap to protect against unusually large artifacts.
+
+From a performance perspective, independent downloads could run concurrently using threads, while expensive extraction could use multiprocessing.
+
+From a maintainability perspective, the extractor currently handles several responsibilities in one large module.
+
+It could be separated into modules for archive reading, AST parsing, deprecation shims, and API-surface resolution.
+
+For broader functionality, some possibilities include:
+
+- Generating SARIF output for code-scanning systems.
+- Adding a GitHub Action wrapper.
+- Supporting private package indexes.
+- Supporting authenticated artifact stores.
+- Analysing transitive dependencies.
+- Extending the same architecture to other programming-language ecosystems.
+- Providing a safe automatic-fix mode for unambiguous migrations.
+- Suggesting the safest reachable target version rather than always comparing only with the newest release.
+
+An important point is that a future automatic-fix feature would require additional safeguards.
+
+The current system detects and explains impacts; it does not automatically rewrite the user's source code.
+
+## 31. Closing summary
+
+To summarise, DepAnalyzer is a Python static-analysis tool designed to answer a very practical question:
+
+**If I upgrade a dependency, which exact parts of my application might break?**
+
+It solves this using two independent analysis pipelines.
+
+The first pipeline reads the user's dependency manifests and scans Python source code using AST.
+
+It records which external symbols the application uses and how it calls them, including positional arguments, keyword arguments, scope information, and receiver relationships.
+
+The second pipeline downloads the old and new versions of a dependency, without installing them.
+
+It parses their `.py` and `.pyi` files and builds structured API surfaces.
+
+The differ compares those surfaces and identifies removed symbols, deprecated symbols, signature modifications, and other API changes.
+
+The impact module then intersects these changes with the actual usages found in the user's application.
+
+It performs call-site-specific compatibility checks, assigns severity, and suggests migrations.
+
+The report module outputs the results as terminal text, HTML, or JSON.
+
+The central architectural advantage is that the tool does not report every change made by a dependency.
+
+It reports changes that matter to the application being analysed.
+
+In the bundled demonstration, the checked-in report describes approximately 31,725 API changes across NumPy, Pandas, and Requests, but identifies only seven project-specific findings.
+
+That illustrates the purpose of the tool: reducing a large library-level API diff into a small, actionable list of issues in the user's own code.
+
+The project also prioritises safety by never importing or executing the downloaded dependency code.
+
+It uses AST parsing, modular data structures, offline unit tests, a separate real-package evaluation harness, and a cache to make repeated analysis practical.
+
+The main engineering lesson from this project is that dependency-upgrade analysis is not simply a matter of comparing two version numbers.
+
+A useful solution must understand both sides of the compatibility problem: **what the library changed, and how the application actually uses the library.**
+
+Thank you.
+
+---
+
+# Additional technical explanations to keep ready for follow-up questions
+
+These are supplementary explanations that can be used when the interviewer asks for more technical detail.
+
+## A. Important technical terms
+
+| Term | Meaning |
+|---|---|
+| Static analysis | Analysing source code without executing it. |
+| AST | Abstract Syntax Tree; a structured representation of source-code syntax. |
+| `ast.parse()` | Standard-library function that parses Python source into an AST. |
+| AST traversal | Visiting syntax-tree nodes to extract information about source code. |
+| Scope | The region in which a variable name resolves to a particular binding. |
+| Shadowing | A local binding that takes precedence over an outer variable or import with the same name. |
+| Symbol | A public API name such as a function, class, method, module, or attribute. |
+| Qualified name | A fully dotted name such as `pandas.DataFrame.append`. |
+| API surface | The structured set of public symbols and signatures exposed by a package version. |
+| Wheel | A Python distribution archive with a `.whl` extension; it is a ZIP-based format. |
+| Sdist | Source distribution, commonly distributed as a compressed tar archive. |
+| `.pyi` | Python type-stub file describing signatures and type information. |
+| Re-export | Exposing a symbol from another module under a public module path. |
+| Inheritance resolution | Discovering methods and attributes inherited from base classes. |
+| PEP 440 | Python standard describing package version identification and comparison. |
+| PEP 508 | Python standard describing dependency requirement syntax. |
+| PEP 562 | Python mechanism for module-level `__getattr__` and `__dir__`. |
+| Distribution name | Name used to install a package, for example `scikit-learn`. |
+| Import name | Name used in Python source, for example `sklearn`. |
+| Receiver | The object or expression on which a method is called. |
+| Call shape | Information about how a function is called: positional arguments, keywords, `*args`, and `**kwargs`. |
+| Signature diff | Comparison of parameters and calling conventions between two versions. |
+| Impact analysis | Determining whether a detected API change affects a particular source-code usage. |
+| False positive | A warning about a usage that is not actually affected. |
+| False negative | A real breaking usage that the analyser fails to detect. |
+| Precision | Proportion of reported findings that are genuinely relevant. |
+| Recall | Proportion of expected relevant findings that are detected. |
+| Ancestor collapsing | Reporting a removed parent module once instead of reporting every nested symbol individually. |
+| Cache invalidation | Preventing outdated cached data from being reused after the logic or source version changes. |
+| Atomic write | Writing to a temporary file and replacing the target so readers do not observe a partially written file. |
+| CI | Continuous Integration; automated checks performed as part of a development or merge workflow. |
+
+## B. Important classes and data structures
+
+| Structure | Purpose |
+|---|---|
+| `Dependency` | Represents a declared package dependency and its version constraints. |
+| `AnalysisOptions` | Holds the user's command-line analysis configuration. |
+| `Param` | Represents a parameter, its kind, default, and position. |
+| `Symbol` | Represents one API symbol, including its qualified name, kind, signature, and return annotation. |
+| `ApiSurface` | Contains the extracted API representation for one dependency version. |
+| `Usage` | Records one place where the user's application uses a dependency API. |
+| `Change` | Represents one API change between old and new package versions. |
+| `Impact` | Represents an API change that affects an actual project usage. |
+| `PackageReport` | Contains the results and risk for one dependency upgrade. |
+| `AnalysisResult` | Contains the final analysis results across packages. |
+| `UsageIndex` | Hash-map-based structure for locating usages by exact symbol or ancestor prefix. |
+| `AnalysisOptions` | Passes CLI selections into the orchestration layer. |
+
+## C. Nine change types worth memorising
+
+1. `SYMBOL_REMOVED`
+2. `SYMBOL_ADDED`
+3. `SYMBOL_DEPRECATED`
+4. `KIND_CHANGED`
+5. `PARAM_REMOVED`
+6. `PARAM_NOW_REQUIRED`
+7. `PARAM_NOW_KEYWORD_ONLY`
+8. `PARAM_NOW_POSITIONAL_ONLY`
+9. `PARAM_REORDERED`
+
+The important insight is that a dependency can break an application without changing the function's name. Parameter defaults and calling conventions can change while the symbol remains present.
+
+## D. Important numbers
+
+| Metric | Value from the project guide |
+|---|---:|
+| Python version | 3.10+ |
+| Mandatory third-party dependencies | 1 |
+| Main static-analysis technique | Python `ast` |
+| Collected unit tests | 153 |
+| Test files | 6 |
+| Real upgrade evaluation cases | 4 |
+| Expected removed symbols detected | 9/9 |
+| Surviving symbols correctly ignored | 13/13 |
+| Evaluation cases passed | 4/4 |
+| Curated migration hints | 11 |
+| Re-export resolution depth cap | 8 |
+| Inheritance resolution depth cap | 8 |
+| API surface cache format | 11 |
+
+### Bundled demo report figures
+
+These are figures from the checked-in demo report in the supplied project guide, not claims about the latest PyPI versions today.
+
+| Package | From version | Target in demo report | API changes | Findings | Risk |
+|---|---|---|---:|---:|---|
+| NumPy | 1.23.5 | 2.5.2 | 5,193 | 6 | CRITICAL |
+| Pandas | 1.5.3 | 3.0.5 | 26,526 | 1 | CRITICAL |
+| Requests | 2.33.1 | 2.34.2 | 6 | 0 | LOW |
+| **Total** | | | **31,725** | **7** | |
+
+The NumPy 1.23.5 to 1.24.0 specific demo is particularly useful for explaining detection of removed scalar aliases.
+
+## E. Main source files to understand
+
+| File | What I should be able to explain |
+|---|---|
+| `cli.py` | Argument parsing, validation, and exit codes. |
+| `analysis.py` | Overall pipeline orchestration. |
+| `parsers.py` | Dependency manifest parsing and version constraints. |
+| `environment.py` | Installed package versions and import-name mapping. |
+| `scanner.py` | AST traversal, scope tracking, call-shape extraction, and receiver tracking. |
+| `pypi.py` | PyPI JSON API, version filtering, and artifact selection. |
+| `cache.py` | Persistent metadata, artifact, and surface cache. |
+| `extractor.py` | AST parsing of dependency archives, `.py`/`.pyi`, re-exports, inheritance, and shims. |
+| `differ.py` | Comparing API surfaces and generating `Change` objects. |
+| `impact.py` | Resolving receivers, matching changes to usages, trip testing, and severity. |
+| `models.py` | Dataclasses and enums shared by all stages. |
+| `report.py` | Terminal, HTML, and JSON output. |
+
+## F. Five important lines to remember
+
+1. **What is the project solving?** It identifies which specific lines in an application may break after upgrading a Python dependency.
+
+2. **What is its central equation?** Risk equals the intersection of the dependency's API changes and the APIs actually used by the application.
+
+3. **Why AST instead of imports?** AST parsing allows the tool to inspect arbitrary dependency source without executing it, while supporting side-by-side analysis of different package versions.
+
+4. **Why is `impact.py` the most important module?** Because it turns a large API difference list into project-specific findings by checking actual usages and call shapes.
+
+5. **What makes the tool different from simple dependency-version checkers?** It determines whether an API change actually affects the user's source code rather than merely reporting that an API changed.
+
+## G. How I would explain the architecture on a whiteboard
+
+I would draw two independent pipelines.
+
+**Pipeline 1 — User's code**
+
+`Manifest Parser → Environment Mapping → AST Scanner → Usage Objects`
+
+**Pipeline 2 — Dependency versions**
+
+`PyPI Client → Artifact Cache → AST Extractor → Old/New ApiSurface → API Differ → Change Objects`
+
+**Intersection**
+
+`Usage Objects + Change Objects → Impact Mapper → Severity + Migration Hint`
+
+**Output**
+
+`Terminal / HTML / JSON`
+
+The most important point to explain is that the two pipelines meet in `impact.py`. The scanner does not need to know every dependency's implementation, and the extractor does not need to know the user's application.
+
+## H. My recommended interview preparation order
+
+1. Understand AST parsing and how `ast.parse()` differs from importing a module.
+2. Understand the difference between distribution names and import names.
+3. Understand scope tracking and variable shadowing.
+4. Understand how the scanner records call shapes.
+5. Understand wheels, source distributions, `.pyi` files, and API surfaces.
+6. Understand re-exports, inheritance, and dynamic `__getattr__` shims.
+7. Understand the nine API change categories.
+8. Understand why `impact.py` performs call-site trip testing.
+9. Practise the Pandas `DataFrame.append` example from beginning to end.
+10. Understand the safety model, testing, evaluation results, and project limitations.
+
+**My strongest recommendation:** Practise the Pandas example until you can explain it without looking at notes. It demonstrates AST scanning, alias resolution, receiver tracking, type-stub return annotations, API-surface extraction, re-export resolution, inheritance, API diffing, impact mapping, severity calculation, and migration suggestions in one continuous example.
