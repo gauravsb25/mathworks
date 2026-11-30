@@ -1,0 +1,3394 @@
+# Solar Wind & Space Weather Analytics
+## Complete Technical Project Explanation — Interview Speech
+
+## 1. Introduction and problem statement
+
+Good morning. I would like to explain a project called **Solar Wind and Space Weather Analytics**, developed as part of the CS661 Big Data Visual Analytics project.
+
+The project focuses on analysing approximately 30 years of solar wind and geomagnetic activity data collected through NASA's OMNI database.
+
+The main objective is to transform a large, difficult-to-use scientific dataset into an interactive visual analytics dashboard where users can explore historical space-weather events, understand the physical conditions associated with geomagnetic storms, and compare different storm events.
+
+Let me first explain the problem.
+
+The Sun continuously emits a stream of charged particles called the **solar wind**. This stream mainly consists of electrons and protons and carries the Sun's magnetic field into interplanetary space.
+
+Sometimes, the Sun also releases a large amount of plasma and magnetic field in an event called a **Coronal Mass Ejection**, or CME.
+
+When solar wind structures interact with Earth's magnetic field, they can disturb the magnetosphere and produce geomagnetic storms.
+
+These storms are important because they can affect several technological systems:
+
+- They can damage satellites and shorten their operational lifetime.
+- They can affect GPS accuracy and high-frequency radio communication.
+- They can induce electrical currents in long transmission lines and damage power-grid transformers.
+- They can increase radiation exposure for astronauts and high-altitude polar flights.
+
+NASA provides public measurements of these phenomena through its OMNI database.
+
+However, raw scientific data is not necessarily suitable for direct visual analysis.
+
+The original data has several challenges.
+
+First, NASA OMNIWeb returns the requested measurements inside HTML pages rather than providing a clean dataset directly.
+
+Second, the measurements are available at one-minute resolution. For approximately 30 years, this results in roughly 16 million records.
+
+Third, missing measurements are represented by special numerical values called **fill values**. For example, a value such as `9999.0` can represent a missing observation.
+
+If these values are not removed properly, they can corrupt averages and create physically impossible measurements.
+
+Fourth, the raw data contains 47 columns, including time fields and many scientific variables. A user needs to understand what each variable represents before analysing it.
+
+Finally, geomagnetic storms are relatively rare compared with the entire observation timeline. They represent approximately 3.3% of the hourly records in the supplied processed dataset.
+
+Finding an interesting storm by manually scrolling through 30 years of data would be extremely difficult.
+
+So the problem I wanted to address was:
+
+**How can we transform decades of raw solar-wind measurements into a clean, searchable, interactive visual analytics system that helps users discover and understand geomagnetic storms?**
+
+The solution has three major layers:
+
+1. An offline Python data-processing pipeline.
+2. A Flask backend that serves processed data through REST-style HTTP endpoints.
+3. A React and D3 frontend that visualises the same dataset through five connected panels.
+
+The most important feature of the frontend is that the panels are linked. When a user hovers over a particular time in one panel, the corresponding time is highlighted in the other linked panels. When a user selects a date range, the other visualisations update to reflect that selection.
+
+## 2. Overall system architecture
+
+Before explaining the individual technologies, I will explain the complete architecture.
+
+The project has three major layers.
+
+### Layer 1: Offline data ingestion and preprocessing
+
+This layer is written in Python.
+
+It communicates with NASA OMNIWeb, downloads the raw measurements, extracts the numerical data from the HTML responses, cleans the observations, resamples them to hourly resolution, calculates derived scientific quantities, detects storm events, classifies solar-wind conditions, and exports the processed dataset.
+
+The main output is:
+
+`omni_processed.csv`
+
+The pipeline also generates:
+
+- `omni_processed.parquet`
+- `storms.json`
+- `dataset_summary.json`
+
+This pipeline is executed separately from the running application.
+
+The dashboard does not download data from NASA whenever a user interacts with it.
+
+### Layer 2: Flask backend
+
+The second layer is a lightweight Flask application.
+
+At startup, it loads the processed CSV into a pandas DataFrame and keeps that DataFrame in memory.
+
+It exposes five read-only API endpoints.
+
+These endpoints allow the frontend to request:
+
+- Hourly observations for a particular date range.
+- Detected storm events.
+- Daily aggregated observations for the simulator.
+- The storm catalogue for the simulator.
+- The minimum and maximum dates available in the dataset.
+
+The backend does not require a relational database because the processed dataset is static and read-only.
+
+### Layer 3: React and D3 frontend
+
+The third layer is the visualisation dashboard.
+
+It is developed using React 19, JavaScript, D3.js 7, Vite, Tailwind CSS, and HTML5 Canvas.
+
+The dashboard contains five panels:
+
+- V1: Time-Series Overview.
+- V2: Phase Space Explorer.
+- V3: Event Spectrogram.
+- V4: Storm Event Inspector.
+- V5: Orbital Exposure Simulator.
+
+The top-level React component, `App.jsx`, manages the common state and fetches data.
+
+The first four panels use the selected range of hourly data, while the fifth panel loads daily aggregates and the complete storm catalogue to animate the entire historical timeline.
+
+The architecture deliberately separates the scientific processing from the runtime application.
+
+This means that the computationally expensive operations, such as downloading, cleaning, and deriving the full dataset, happen offline. The running dashboard mostly performs filtering, aggregation, JSON serialization, and visual rendering.
+
+## 3. Understanding the scientific domain
+
+Before discussing the code, I will explain the scientific quantities being visualised.
+
+This is important because the charts are not arbitrary numerical plots. Each parameter represents a physical quantity.
+
+### Solar wind speed
+
+The variable is:
+
+`flow_speed_kms`
+
+It represents the velocity of the solar wind in kilometres per second.
+
+Normal solar-wind speeds are often around 300–400 km/s.
+
+In this project, a speed of at least 450 km/s is used as the threshold for identifying a fast solar-wind stream.
+
+During a strong CME event, the speed can exceed 700 km/s.
+
+Higher velocity means the solar wind carries more momentum into the interaction with Earth's magnetic field.
+
+### Proton density
+
+The variable is:
+
+`proton_density_ncc`
+
+It represents the number of protons per cubic centimetre.
+
+Typical values are approximately 5–10 particles per cubic centimetre.
+
+Density is important because it contributes to the mass density and dynamic pressure of the solar wind.
+
+### Interplanetary Magnetic Field
+
+The variable is:
+
+`imf_mag_scalar_nT`
+
+It represents the magnitude of the Interplanetary Magnetic Field carried by the solar wind.
+
+Its unit is nanotesla, abbreviated nT.
+
+An unusually high magnetic-field magnitude, particularly above 15 nT in the project's classification rule, can indicate CME ejecta rather than ordinary fast solar wind.
+
+### IMF Bz
+
+The variable is:
+
+`bz_gsm_nT`
+
+This is one of the most important variables in the entire project.
+
+Bz represents the north-south component of the Interplanetary Magnetic Field in the Geocentric Solar Magnetospheric coordinate system.
+
+Earth's magnetic field generally points northward near the equatorial interaction region.
+
+When the interplanetary Bz component becomes strongly negative, or southward, it can become anti-parallel to Earth's magnetic field.
+
+This configuration favours a process called **magnetic reconnection**.
+
+Magnetic reconnection allows energy and plasma from the solar wind to enter the magnetosphere.
+
+That is why strongly negative Bz is an important driver of geomagnetic storms.
+
+The project therefore gives Bz special treatment in its visualisations.
+
+In V1 it has a zero reference line, and in V2 it is represented using a diverging colour scale centred at zero.
+
+### Dynamic pressure
+
+The variable is:
+
+`pdyn_computed_nPa`
+
+It represents the dynamic pressure exerted by the solar wind on Earth's magnetic field.
+
+It is calculated from proton density and solar-wind speed.
+
+Higher dynamic pressure pushes against the magnetosphere and compresses it inward.
+
+The project calculates this parameter rather than simply relying on the supplied pressure column, because it also validates the calculated result against NASA's reference value.
+
+### SYM-H
+
+The variable is:
+
+`sym_h_nT`
+
+SYM-H is a geomagnetic index associated with the ring current surrounding Earth.
+
+It is recorded at relatively high temporal resolution and becomes strongly negative during geomagnetic storms.
+
+This is the variable used by the project's storm-detection algorithm.
+
+### Dst
+
+The variable is:
+
+`dst_omni`
+
+Dst is another geomagnetic index used to measure storm intensity.
+
+It is closely related to SYM-H, although the two indices are not identical.
+
+In the project, the minimum Dst value during an event is used to determine its intensity.
+
+### Kp index
+
+The variable is:
+
+`kp`
+
+Kp is a global geomagnetic activity index ranging from 0 to 9.
+
+A low Kp represents relatively quiet geomagnetic conditions, while a high Kp represents strong geomagnetic activity.
+
+NASA stores the requested Kp values as integers multiplied by 10, so the pipeline divides the raw value by 10.
+
+### AE index
+
+The variable is:
+
+`ae_index_nT`
+
+The Auroral Electrojet index measures geomagnetic activity associated with currents in the auroral region.
+
+It can show strong variations during substorm activity.
+
+### Putting the physics together
+
+The overall physical story is:
+
+A fast and possibly dense solar-wind structure arrives at Earth. If its magnetic field has a strongly southward Bz component, magnetic reconnection can transfer energy into Earth's magnetosphere. Solar-wind pressure can compress the day-side magnetosphere, while the night-side magnetic tail stretches. A ring current builds up, SYM-H becomes strongly negative, and geomagnetic activity increases.
+
+Each of the five dashboard panels shows a different aspect of this process.
+
+## 4. Technology stack and why each technology is used
+
+Now I will explain the major technologies used in the project.
+
+### Python
+
+Python is used for the complete data-processing pipeline and the backend.
+
+It provides a strong scientific-data ecosystem.
+
+### Pandas
+
+Pandas is used for:
+
+- Reading and processing large tabular datasets.
+- Converting raw data to numeric types.
+- Constructing datetime indexes.
+- Handling missing values.
+- Resampling one-minute data to hourly data.
+- Joining different data sources.
+- Grouping records by day.
+- Calculating means, minima, maxima, and modes.
+
+For this type of scientific time-series processing, pandas is much more convenient than implementing every operation manually.
+
+### NumPy
+
+NumPy is used for efficient numerical operations and vectorised calculations.
+
+Examples include:
+
+- Replacing and handling missing values.
+- Calculating dynamic pressure.
+- Applying multiple classification conditions with `np.select`.
+- Producing normalised numerical columns.
+
+### PyArrow and Parquet
+
+PyArrow is used to support Parquet storage.
+
+The pipeline exports both CSV and Parquet.
+
+Parquet is a columnar storage format. It is compressed, preserves data types more effectively, and is generally faster for analytical loading.
+
+CSV is kept because it is readable and can be opened by common tools.
+
+One important implementation detail is that the current Flask server loads the CSV, even though the pipeline also generates Parquet.
+
+### Requests
+
+The `requests` library is used for HTTP POST requests to NASA OMNIWeb.
+
+It is used in the offline extraction pipeline, not by the running frontend or Flask API.
+
+### Flask
+
+Flask provides the backend HTTP API.
+
+It is suitable because the backend has a small number of read-only endpoints and no complex authentication, database, or user-management requirements.
+
+### Flask-CORS
+
+The project uses `flask-cors` to add CORS response headers.
+
+This is a fallback for cases in which the frontend and backend are accessed from different origins.
+
+### React 19
+
+React is used to manage the frontend state and component structure.
+
+The five panels need to react to shared values such as:
+
+- The selected date range.
+- The currently hovered time.
+- The currently brushed selection.
+
+React's state and props model makes this easier to manage than manually connecting every visualisation to every other visualisation.
+
+### D3.js 7
+
+D3 is a visualisation toolkit.
+
+It provides:
+
+- Scales.
+- Axes.
+- Line generators.
+- Scatter-plot positioning.
+- Colour interpolation.
+- Zoom and drag behaviours.
+- Bisectors for finding nearby data points.
+
+The charts in this project are custom visualisations, so D3 gives the flexibility needed to build them.
+
+### HTML5 Canvas
+
+Canvas is used for the heavy heatmap and animation panels.
+
+Unlike SVG, which creates a DOM element for each graphical mark, Canvas draws pixels into a single drawing surface.
+
+This avoids excessive DOM nodes when the number of marks becomes large.
+
+### Vite 8
+
+Vite provides the frontend development server and build process.
+
+It also configures a proxy that forwards `/api` requests to the Flask backend running on port 5000.
+
+### Tailwind CSS 4
+
+Tailwind is used for styling and layout through utility classes directly in JSX.
+
+### date-fns 4
+
+The project uses `date-fns` for date arithmetic in the zoom and pan controls.
+
+It provides functions such as `addDays`, `subDays`, and `differenceInDays`.
+
+### ESLint 10
+
+ESLint is used for static code checks, particularly the React Hooks rules.
+
+This is useful because many frontend operations depend on correct `useEffect` dependency arrays and cleanup functions.
+
+## 5. Data acquisition: downloading the NASA OMNI dataset
+
+Now I will explain the offline data pipeline.
+
+The first important file is:
+
+`DataPreprocessing/dataset_extractor.py`
+
+Its responsibility is to download NASA OMNI data for the required historical date range.
+
+The project targets a period beginning on 1 January 1995 and requests data through 1 June 2026.
+
+The supplied processed CSV, however, actually contains records only through 31 December 2025.
+
+This distinction is important when describing the shipped dataset.
+
+### Why download one year at a time?
+
+NASA OMNIWeb imposes a maximum of approximately 600,000 records per request.
+
+One year of one-minute data contains approximately:
+
+`365 × 24 × 60 = 525,600 records`
+
+That is just below the request limit for a normal year.
+
+Therefore, the extractor generates a list of annual date chunks.
+
+For example:
+
+- 1995-01-01 to 1995-12-31.
+- 1996-01-01 to 1996-12-31.
+- 1997-01-01 to 1997-12-31.
+- And so on.
+
+This is implemented through:
+
+`generate_chunks(start_year, end_year)`
+
+The result is a list of tuples containing the start date, end date, and output filename.
+
+### NASA HTTP request
+
+The extraction module sends an HTTP POST request to the NASA OMNIWeb endpoint.
+
+The request body is form-encoded.
+
+It specifies:
+
+- The activity as `retrieve`.
+- The resolution as `min`.
+- The high-resolution OMNI product.
+- The requested date range.
+- The selected variable numbers.
+
+The project requests 43 variables, identified by NASA's variable IDs.
+
+The most important ones include:
+
+- Variable 15: Bz GSM.
+- Variable 18: Solar-wind speed.
+- Variable 22: Proton density.
+- Variable 39: SYM-H.
+
+The data also contains four time-related fields.
+
+Therefore:
+
+`4 time columns + 43 science variables = 47 columns`
+
+### NASA returns HTML rather than a clean CSV
+
+One important implementation detail is that the NASA response is an HTML page.
+
+The numerical data is embedded inside a `<pre>` block.
+
+The extractor saves the raw response so it can be processed separately.
+
+### Resumability
+
+Downloading 30 years of data can take a considerable amount of time.
+
+The project therefore checks whether the output file already exists and is larger than 10 KB.
+
+If it does, the download is skipped.
+
+This makes the extraction process resumable.
+
+The size check also helps avoid treating an incomplete download or an error page as a valid data file.
+
+### Retry and backoff
+
+The download function uses three retries.
+
+The delay increases with each attempt:
+
+- Five seconds.
+- Ten seconds.
+- Fifteen seconds.
+
+This is a simple backoff strategy.
+
+The idea is to avoid repeatedly hitting a public NASA server when a request fails.
+
+### HTTP status versus response content
+
+Another subtle detail is that NASA can return an HTTP 200 status while the body contains an error message.
+
+Therefore, `raise_for_status()` is not sufficient.
+
+The extractor also checks the first 300 characters of the response for messages such as `Error` or `No data`.
+
+The script also waits approximately two seconds between annual chunks to avoid unnecessarily hammering the public service.
+
+## 6. HTML parsing: extracting the actual measurements
+
+The next file is:
+
+`DataPreprocessing/parse_html.py`
+
+Its responsibility is to convert NASA's HTML responses into clean numerical text files.
+
+The main logic is a small state machine.
+
+It maintains a Boolean variable:
+
+`in_pre`
+
+Initially, this variable is false.
+
+When the parser encounters `<pre>`, it changes the state to true.
+
+When it encounters `</pre>`, it changes the state back to false.
+
+Only lines inside the `<pre>` block are considered.
+
+It then applies another check: the first token in the line must contain exactly four digits.
+
+This helps identify actual data rows because the first column is the year.
+
+The parser ignores HTML metadata, headers, and other content outside the numerical data section.
+
+It also uses file reading with `errors="ignore"` to avoid stopping because of stray non-UTF-8 characters.
+
+### Why is parsing a separate script?
+
+Downloading data is network-dependent and relatively slow.
+
+Parsing already-downloaded HTML is local and fast.
+
+Keeping these operations separate means that if I modify the parsing logic, I can process the existing raw files again without repeating a 30-year download.
+
+That is a clear example of separation of concerns.
+
+### A codebase detail worth acknowledging
+
+The extractor also contains a `parse_chunk()` function and a partially redundant yearly merge path.
+
+The main pipeline described in the supplied guide follows:
+
+`dataset_extractor.py → parse_html.py → pipeline.py`
+
+The extractor's own merged `omni_all_years.csv` is not the final file loaded by the Flask server.
+
+The actual runtime dataset comes from the preprocessing pipeline's exported file.
+
+## 7. Data preprocessing: the core seven-step pipeline
+
+The main processing file is:
+
+`DataPreprocessing/pipeline.py`
+
+It is the most important component of the data-engineering layer.
+
+Its objective is to transform raw one-minute observations into a scientifically meaningful hourly dataset.
+
+The pipeline has seven major steps.
+
+### Step 1: Processing and cleaning raw chunks
+
+The first important function is:
+
+`process_raw_chunk(filepath)`
+
+It reads the cleaned numerical data and associates the columns with their correct names.
+
+The project has a list of 47 column names:
+
+- Four time fields.
+- Forty-three scientific variables.
+
+The time fields are:
+
+- Year.
+- Day of year.
+- Hour.
+- Minute.
+
+All the measurements are converted to numeric values using pandas.
+
+The datetime is constructed from the year, day-of-year, hour, and minute.
+
+For this, the project uses the format:
+
+`%Y%j`
+
+Here:
+
+- `%Y` represents the year.
+- `%j` represents day of year.
+
+For example, day 5 is represented as `005`, so zero-padding with `zfill(3)` is used.
+
+The code constructs a proper datetime index by combining the year and day-of-year with the hour and minute offsets.
+
+This is important because pandas time-series operations require a real datetime representation rather than unstructured strings.
+
+### Three layers of cleaning
+
+The cleaning process has three distinct stages.
+
+#### First: exact fill-value removal
+
+NASA represents missing observations using special numerical values.
+
+Examples include:
+
+- `999.9`
+- `9999.0`
+- `99999.0`
+- `9999999.0`
+- `99.99`
+- `9999.99`
+
+The pipeline uses an 18-value set called `FILL_EXACT`.
+
+Every matching value is replaced with `NaN`.
+
+Using a set avoids duplicate entries and makes membership checking efficient.
+
+#### Second: physical range clipping
+
+After exact fill-value removal, the project checks whether measurements lie within physically plausible ranges.
+
+It uses dictionaries called:
+
+`COL_MAX`
+
+and:
+
+`COL_MIN`
+
+For example:
+
+- Solar-wind speed above 2000 km/s is considered invalid.
+- Solar-wind speed below 100 km/s is considered invalid.
+- Proton density above 500 particles per cubic centimetre is considered invalid.
+- SYM-H values below -600 nT are considered invalid by the configured filter.
+
+These values are replaced with `NaN`.
+
+Why is this necessary?
+
+Because a corrupt observation might not use one of NASA's known fill markers.
+
+Physical range checking provides a second safety net.
+
+#### Third: hourly resampling
+
+After cleaning, the pipeline performs:
+
+`.resample("1h").mean()`
+
+This converts the data from one-minute resolution into hourly averages.
+
+Pandas' mean operation skips `NaN` values by default.
+
+For example, if an hour contains 45 valid readings and 15 missing readings, the resulting mean is calculated from the 45 valid observations.
+
+### Why must fill values be removed before resampling?
+
+This is the single most important data-cleaning decision in the project.
+
+Imagine an hour with 59 valid speed observations around 400 km/s and one missing reading represented by `9999.0`.
+
+If I calculate the mean before removing that fill value, I introduce an enormous artificial value into the average.
+
+The resulting hourly speed would become misleading and might look like an extreme solar-wind event.
+
+That could create a false scientific conclusion.
+
+Therefore, the order must be:
+
+**Remove fill values → perform physical validation → resample to hourly.**
+
+The pipeline deliberately follows this sequence.
+
+### Why hourly data?
+
+The original data contains approximately 16 million one-minute rows.
+
+The processed data contains 271,752 hourly rows.
+
+That is approximately a 60-times reduction.
+
+This reduction has three benefits:
+
+1. The dataset becomes practical to store and load into memory.
+2. Minute-scale sensor noise is averaged out.
+3. Hourly resolution is suitable for studying geomagnetic storms, which generally evolve over hours rather than individual seconds or minutes.
+
+This is the classic data-engineering principle:
+
+**Reduce the data as early as scientifically appropriate, and combine it afterwards.**
+
+The separate extractor also implements an early-resampling strategy for annual chunks and writes intermediate Parquet files. It deletes temporary frames after each year to limit peak memory.
+
+## 8. Downloading and joining the Kp index
+
+The high-resolution OMNI product does not contain the required Kp measurements.
+
+Therefore, the pipeline makes a second request to another NASA OMNI product.
+
+It uses:
+
+- Product: `omni2`
+- Resolution: hourly
+- Variables 38 and 40 for Kp and Dst.
+
+The output is cached in:
+
+`kp_raw.csv`
+
+If that file already exists, the pipeline reads it instead of downloading it again.
+
+### Kp scaling
+
+NASA stores Kp as an integer multiplied by ten.
+
+For example, a Kp value of 4.7 is stored as 47.
+
+The pipeline converts it using:
+
+`kp = kp_raw / 10.0`
+
+It also removes invalid Kp values above 9 and implausible Dst values whose absolute magnitude exceeds the configured threshold.
+
+### Left join
+
+The Kp/Dst DataFrame is joined onto the main hourly DataFrame using:
+
+`df.join(df_kp, how="left")`
+
+This is a left join on the datetime index.
+
+Why a left join?
+
+Because I do not want to lose an hourly solar-wind observation just because the corresponding Kp measurement is unavailable.
+
+A left join preserves all rows from the main dataset and leaves missing secondary measurements as `NaN`.
+
+### Graceful degradation
+
+If the Kp download fails completely, the pipeline sets the Kp column to `NaN` and continues.
+
+This means that the dashboard can still display the other measurements.
+
+The Kp display may show a missing-value placeholder, but the application does not need to fail entirely.
+
+## 9. Derived physics: calculating dynamic pressure
+
+The next important function is:
+
+`compute_derived(df)`
+
+The project calculates solar-wind dynamic pressure from proton density and solar-wind speed.
+
+Physically, dynamic pressure represents the momentum flux of the incoming solar wind.
+
+The general expression is:
+
+\[
+P_{\text{dyn}} = \frac{1}{2}\rho v^2
+\]
+
+where:
+
+- \(\rho\) is the solar-wind mass density.
+- \(v\) is the solar-wind velocity.
+
+The result represents how strongly the solar wind pushes against Earth's magnetosphere.
+
+In the project's selected units, the NASA OMNI convention is:
+
+\[
+P_{\text{dyn}}[\text{nPa}]
+=
+2.0\times10^{-6}
+\cdot n[\text{cm}^{-3}]
+\cdot v^2[\text{km/s}]
+\]
+
+The corresponding output column is:
+
+`pdyn_computed_nPa`
+
+### A physics bug discovered in the implementation
+
+This project contains an interesting example of scientific validation.
+
+There are two definitions of `compute_derived()` in the pipeline file.
+
+The second definition overrides the first one in Python, so the first implementation is dead code.
+
+The earlier implementation calculated pressure using only proton mass.
+
+However, the solar wind is not made of pure hydrogen.
+
+Approximately 4% of the solar wind by number consists of helium alpha particles, and helium is four times heavier than hydrogen.
+
+Ignoring the alpha-particle contribution underestimates the mass density.
+
+The old implementation produced a median ratio of approximately 0.42 when compared with NASA's reference pressure column.
+
+In other words, the calculation had the right general shape but significantly understated the magnitude.
+
+The live implementation uses the NASA convention constant:
+
+`2.0e-6`
+
+This includes the required unit conversion and alpha-particle correction.
+
+### How did the project identify the bug?
+
+The pipeline compares its calculated pressure against NASA's own `flow_pressure_nPa` column.
+
+It uses two independent metrics.
+
+#### First: correlation
+
+It calculates the correlation between:
+
+`pdyn_computed_nPa`
+
+and:
+
+`flow_pressure_nPa`
+
+The correlation checks whether the two series have a similar shape.
+
+For example, do peaks and troughs occur at the same times?
+
+The project expects:
+
+`correlation > 0.95`
+
+If correlation is low, that could indicate a column-alignment problem or an incorrect input variable.
+
+#### Second: median ratio
+
+It also computes the median of:
+
+`computed_pressure / NASA_pressure`
+
+This checks whether the magnitude is correct.
+
+The expected range is:
+
+`0.85 < median_ratio < 1.15`
+
+The old formula generated a ratio around 0.42.
+
+That means the computed pressure followed the reference trend but was systematically too small.
+
+This is a useful distinction:
+
+- Correlation validates the shape.
+- Median ratio validates the magnitude.
+
+Using both metrics helped identify that the issue was not simply a wrong column, but the missing alpha-particle correction.
+
+### Additional derived variable
+
+The pipeline also creates:
+
+`bz_southward`
+
+This is a nullable integer indicator based on whether Bz is negative.
+
+A value of 1 indicates southward Bz.
+
+A value of 0 indicates non-negative Bz.
+
+The project uses pandas' nullable integer type `Int64` so that a missing Bz reading remains missing rather than being incorrectly classified as false.
+
+## 10. Geomagnetic storm detection
+
+The next major function is:
+
+`detect_storms(df)`
+
+This is one of the most important algorithms in the project.
+
+Its purpose is to automatically identify periods of significant geomagnetic disturbance.
+
+The project uses the SYM-H index.
+
+The detection rule is:
+
+**SYM-H must remain below -50 nT for at least three consecutive hourly observations.**
+
+Why both a threshold and a duration?
+
+A single negative reading might be noise or a short-lived fluctuation.
+
+A storm is a sustained event, so the project requires the threshold to persist for at least three hours.
+
+### Algorithm: single-pass state machine
+
+The detector uses three main state variables:
+
+- `in_storm`: whether the algorithm is currently inside a potential storm.
+- `start`: the start time of the current event.
+- `consec`: the number of consecutive qualifying hours.
+
+It scans the SYM-H series from beginning to end.
+
+There are three main cases.
+
+**Case 1: SYM-H is below -50 nT.**
+
+If the algorithm was not already in a storm, it starts a new candidate event.
+
+It records the starting time and sets the consecutive counter to one.
+
+If it was already in a storm, it increments the counter.
+
+**Case 2: SYM-H rises above the threshold.**
+
+The current candidate run is closed.
+
+If it lasted at least three hours, it is saved as an event.
+
+Otherwise, it is discarded as a short fluctuation.
+
+The state variables are reset.
+
+**Case 3: SYM-H is missing.**
+
+A missing value also breaks the run.
+
+The system cannot safely assume that the storm continued through an unobserved period.
+
+Therefore, the current candidate is closed and the state resets.
+
+A consequence is that a missing measurement in the middle of a real storm can split the event into two detected runs.
+
+### Worked example
+
+Suppose the hourly SYM-H series is:
+
+`[-20, -60, -70, -80, -30, -55, -10]`
+
+The first value, -20, is above the threshold, so nothing happens.
+
+The next value, -60, starts a storm candidate.
+
+Then -70 increments the counter to two.
+
+Then -80 increments it to three.
+
+The next value, -30 ends the run.
+
+Since the run lasted three hours, it is saved as a storm.
+
+The following -55 starts a new candidate, but the next value is -10.
+
+That second run lasted only one hour, so it is discarded.
+
+### Storm classification
+
+After detecting a storm, the project assigns an intensity using its peak Dst.
+
+The classification is:
+
+- Severe: peak Dst is less than or equal to -200 nT.
+- Intense: peak Dst is below -100 nT but above -200 nT.
+- Moderate: peak Dst is below -50 nT but above -100 nT.
+
+The project stores the start, end, duration, peak information, and intensity in its storm catalogue.
+
+It also creates a `storm_flag` column in the main DataFrame.
+
+Storm hours are marked as 1, while normal hours are marked as 0.
+
+### Complexity
+
+The storm-detection algorithm makes one pass through the hourly dataset.
+
+Its time complexity is:
+
+\[
+O(n)
+\]
+
+Its additional storage is proportional to the number of detected storm events:
+
+\[
+O(k)
+\]
+
+where \(k\) is the number of storms.
+
+In the supplied dataset, the project identifies 676 storm events.
+
+This is a good example of a simple state-machine algorithm being more appropriate than a complex machine-learning model because the domain provides an explicit threshold-and-duration rule.
+
+## 11. Solar-wind regime classification
+
+The next function is:
+
+`classify_sw(df)`
+
+Its purpose is to classify each hourly observation into one of three solar-wind categories:
+
+1. Slow stream.
+2. Fast stream.
+3. CME ejecta.
+
+The classification uses two variables:
+
+- Solar-wind speed.
+- IMF magnetic-field magnitude.
+
+The rules are:
+
+**Slow stream:**
+
+`flow_speed_kms < 450`
+
+**Fast stream:**
+
+`flow_speed_kms >= 450`
+
+and:
+
+`imf_mag_scalar_nT < 15`
+
+**CME ejecta:**
+
+`flow_speed_kms >= 450`
+
+and:
+
+`imf_mag_scalar_nT >= 15`
+
+The physical reasoning is that ordinary slow solar wind and fast streams have different origins and characteristics.
+
+Fast streams are associated with coronal-hole flows.
+
+CME ejecta is often fast and carries a comparatively strong magnetic field.
+
+### Why use NumPy `select()`?
+
+The project uses:
+
+`np.select()`
+
+It evaluates a collection of Boolean conditions and assigns the corresponding output value.
+
+This is a vectorised equivalent of an `if / elif / else` structure.
+
+It operates on the entire pandas Series or NumPy array rather than requiring a Python loop over all 271,752 rows.
+
+### Two output columns
+
+The pipeline creates two parallel columns.
+
+`sw_type` contains human-readable labels:
+
+- `slow_stream`
+- `fast_stream`
+- `cme_ejecta`
+- `unknown`
+
+`sw_type_code` contains numerical codes:
+
+- 0 for slow stream.
+- 1 for fast stream.
+- 2 for CME ejecta.
+- -1 for unknown.
+
+The integer representation is useful when the backend calculates the daily mode of the regime.
+
+Categories should not be averaged like physical numerical measurements.
+
+The default `unknown` category also catches rows with missing speed or magnetic-field values.
+
+### Actual distribution
+
+The supplied dataset has the following classification:
+
+| Type | Hours | Share |
+|---|---:|---:|
+| Slow stream | 172,806 | 63.6% |
+| Fast stream | 84,993 | 31.3% |
+| CME ejecta | 2,366 | 0.9% |
+| Unknown | 11,587 | 4.3% |
+| Total | 271,752 | 100% approximately |
+
+CME ejecta accounts for less than 1% of the total hourly records.
+
+This is one reason why the dashboard needs a dedicated storm and event-discovery mechanism.
+
+## 12. Percentile-based normalisation
+
+The next function is:
+
+`normalize(df)`
+
+The dataset contains variables measured in very different units.
+
+For example:
+
+- Solar-wind speed is commonly in the hundreds of km/s.
+- Proton density is commonly in single digits.
+- Bz is measured in nanotesla.
+- Pressure is measured in nanopascals.
+
+If several of these quantities are plotted together on one numerical scale, variables with larger numerical magnitudes can dominate the visualisation.
+
+Normalisation maps the values to approximately the range 0 to 1.
+
+The project uses the first and ninety-ninth percentiles.
+
+The formula is:
+
+\[
+x_{\text{norm}} =
+\operatorname{clip}
+\left(
+\frac{x-Q_{0.01}}{Q_{0.99}-Q_{0.01}},
+0,1
+\right)
+\]
+
+Here:
+
+- \(Q_{0.01}\) is the first percentile.
+- \(Q_{0.99}\) is the ninety-ninth percentile.
+- `clip(0,1)` ensures the final result remains inside that range.
+
+### Why not normal min-max scaling?
+
+Min-max scaling uses the absolute minimum and maximum.
+
+That can be highly sensitive to extreme values.
+
+For example, a single extreme SYM-H reading near -600 nT can compress most ordinary observations into a narrow part of the normalised range.
+
+Using the first and ninety-ninth percentiles makes the scale more robust to extreme outliers.
+
+Values below the first percentile are clipped to zero, and values above the ninety-ninth percentile are clipped to one.
+
+The project writes six normalised columns.
+
+One honest limitation is that those columns are not actually consumed by the frontend or included in the backend's selected response columns. They were generated for a planned combined overlay and are currently unused.
+
+## 13. Exporting the processed data
+
+The last pipeline step is:
+
+`export(df, storms)`
+
+It writes four artefacts:
+
+1. `omni_processed.parquet`
+2. `omni_processed.csv`
+3. `storms.json`
+4. `dataset_summary.json`
+
+### Why both CSV and Parquet?
+
+Parquet is a compressed columnar storage format.
+
+It is more suitable for analytical workloads and preserves data types more effectively.
+
+CSV is larger and slower to parse, but it is human-readable and can be opened by many applications.
+
+Keeping both formats provides a fast analytical option and a universal interchange option.
+
+The server currently loads the CSV, even though the Parquet file is already generated.
+
+Using `pd.read_parquet()` instead would be a straightforward way to reduce startup time.
+
+### Dataset summary
+
+The summary JSON records information such as:
+
+- Number of rows.
+- Date range.
+- Column names.
+- Solar-wind type distribution.
+- Storm counts.
+
+This acts as a persisted summary of the pipeline output.
+
+At this point, the offline data-processing layer is complete.
+
+## 14. Dataset statistics
+
+The processed dataset has the following characteristics, according to the supplied project files.
+
+| Property | Value |
+|---|---:|
+| Data source | NASA OMNIWeb |
+| Requested span | 1995-01-01 to 2026-06-01 |
+| Actual supplied CSV span | 1995-01-01 to 2025-12-31 |
+| Original resolution | 1 minute |
+| Approximate raw observations | 16 million |
+| Processed resolution | 1 hour |
+| Processed rows | 271,752 |
+| Original columns | 47 |
+| Processed columns | 24 |
+| CSV size | Approximately 92 MB |
+| Detected storm events | 676 |
+| Storm hours | 8,905 |
+| Share of storm hours | Approximately 3.3% |
+
+This reduction from approximately 16 million observations to 271,752 hourly observations is one of the most important data-engineering achievements of the project.
+
+## 15. Backend architecture using Flask
+
+Once the offline pipeline has produced the processed data, the runtime application uses Flask.
+
+The backend is implemented in:
+
+`server/app.py`
+
+It is a relatively small read-only API.
+
+There is no complex controller-service-model architecture because the application only needs a few straightforward endpoints.
+
+### Startup sequence
+
+When Flask starts, it performs the following operations:
+
+1. Creates the Flask application.
+2. Enables CORS using `flask-cors`.
+3. Resolves the absolute directory containing the server file.
+4. Loads `omni_processed.csv`.
+5. Parses the datetime column.
+6. Sorts all rows by datetime.
+7. Resets the index to a consecutive integer sequence.
+8. Calls `build_orbital_data()` to calculate the daily aggregates and storm catalogue.
+
+The DataFrame is held in memory.
+
+This is an important design decision.
+
+The server does not reopen or parse the 92 MB CSV for every API request.
+
+It loads the data once and performs subsequent filtering directly on the in-memory DataFrame.
+
+### Why use an absolute path?
+
+The project uses a `BASE_DIR` derived from the location of `app.py`.
+
+This ensures that the CSV can be found relative to the server file rather than depending on the terminal's current working directory.
+
+### Why sort and reset the index?
+
+The project sorts by datetime and then calls:
+
+`reset_index(drop=True)`
+
+This guarantees chronological ordering and produces an index such as:
+
+`0, 1, 2, 3, ...`
+
+The consecutive integer index is important because one of the storm-grouping methods uses differences between row indexes to detect gaps.
+
+### Five API endpoints
+
+The backend exposes five GET endpoints.
+
+#### Endpoint 1: `/api/data`
+
+This is the main data endpoint.
+
+It accepts two optional query parameters:
+
+- `start`
+- `end`
+
+For example:
+
+`/api/data?start=2015-03-14&end=2015-03-22`
+
+The endpoint creates a Boolean mask using the datetime column.
+
+It selects only records between the requested dates.
+
+It also selects only the columns required by the visualisations.
+
+The project has a `COLS` whitelist that selects 11 fields rather than transmitting all 24 processed columns.
+
+This reduces the JSON payload.
+
+The function then calls `.copy()` on the selected subset.
+
+That is important because modifying a pandas view can cause a `SettingWithCopyWarning` and potentially affect the underlying data unexpectedly.
+
+The copied DataFrame is then prepared for JSON serialisation.
+
+The datetime is converted into an ISO-format string using `strftime`.
+
+Missing numerical values are replaced with Python `None`.
+
+Why is that necessary?
+
+JSON supports `null`, but the literal `NaN` is not valid standard JSON.
+
+If Python sent `NaN`, browser-side JSON parsing could fail.
+
+Therefore:
+
+`NaN → None → JSON null`
+
+Finally, `.to_dict('records')` converts the DataFrame into an array of objects, which is convenient for JavaScript.
+
+The default date range is selected around the Halloween 2003 storm, so the dashboard displays an interesting event on first load.
+
+One date-handling subtlety is that the end-date comparison is inclusive of the actual date-time value. Because the supplied query string is interpreted as midnight, an end date such as `2003-11-10` includes only the midnight observation at the beginning of the tenth, not every hour of that date. This should be corrected if full-day inclusive semantics are intended.
+
+#### Endpoint 2: `/api/storms`
+
+This endpoint returns consecutive storm events derived from the hourly `storm_flag`.
+
+It identifies rows where:
+
+`storm_flag == 1`
+
+The interesting part is how it separates different storm events.
+
+Suppose the filtered rows retain original DataFrame indexes:
+
+`[100, 101, 102, 500, 501, 502]`
+
+These represent two different groups of consecutive storm hours.
+
+The code calculates:
+
+`.diff()`
+
+This produces:
+
+`[NaN, 1, 1, 398, 1, 1]`
+
+It then fills the first value and checks whether the difference is greater than one.
+
+A cumulative sum converts each gap into a new group ID.
+
+That allows pandas `groupby()` to summarise each storm separately.
+
+For every event, the endpoint returns:
+
+- Start time.
+- End time.
+- Minimum Dst.
+- Maximum Kp.
+
+This is a vectorised gap-detection technique.
+
+#### Endpoint 3: `/api/orbital/daily`
+
+This endpoint returns daily aggregated data across the full historical dataset.
+
+It is used by V5, the Orbital Exposure Simulator.
+
+There are approximately 11,300 daily records.
+
+#### Endpoint 4: `/api/orbital/storms`
+
+This endpoint returns the precomputed storm catalogue for V5.
+
+It contains approximately 676 storm events with information such as:
+
+- Peak time.
+- Intensity.
+- Duration.
+- Event boundaries.
+
+#### Endpoint 5: `/api/range`
+
+This endpoint returns the earliest and latest dates available in the processed dataset.
+
+### Why precompute the orbital data?
+
+The daily aggregates and storm catalogue are generated once at startup and stored in global variables.
+
+This is useful because V5 needs the full 30-year timeline.
+
+If the backend recomputed these groupings on every request, the same work would be repeated unnecessarily.
+
+The underlying dataset is static, so startup-time precomputation is a reasonable choice.
+
+## 16. Daily aggregation with per-column semantics
+
+When the backend converts hourly data into daily data, it does not use a single aggregation function for every column.
+
+It chooses the aggregation according to the physical meaning of the variable.
+
+For example:
+
+| Variable | Daily aggregation | Reason |
+|---|---|---|
+| Speed | Mean | Typical daily wind speed |
+| Density | Mean | Typical daily density |
+| Magnetic-field magnitude | Mean | Typical daily field strength |
+| Bz | Mean | Typical daily magnetic-field orientation |
+| Dynamic pressure | Mean | Typical daily pressure |
+| Kp | Maximum | Preserve the highest activity level |
+| Dst / SYM-H | Minimum | Preserve the deepest negative storm value |
+| Storm flag | Maximum | Flag the day if any hour was a storm |
+| Solar-wind regime | Mode | Most frequent categorical type |
+
+Why is Kp aggregated using maximum rather than mean?
+
+Imagine that for most of the day Kp is quiet, but for three hours it becomes extremely high.
+
+Taking the mean could hide that short extreme.
+
+Using the maximum preserves the worst activity reached during the day.
+
+Similarly, because Dst and SYM-H become negative during a storm, their minimum value represents the deepest disturbance.
+
+For categorical regimes such as slow or fast stream, averaging the numerical category codes would be meaningless. The mode is more appropriate.
+
+This is a good example of selecting statistical aggregation functions according to domain semantics rather than applying the same operation everywhere.
+
+## 17. CORS and the frontend-to-backend request flow
+
+The frontend runs on the Vite development server, normally port 5173.
+
+The Flask API runs on port 5000.
+
+The frontend makes a relative request:
+
+`fetch('/api/data?start=...&end=...')`
+
+The Vite development server has a proxy configuration that forwards `/api` requests to:
+
+`http://localhost:5000`
+
+This is important for CORS.
+
+From the browser's perspective, the request is going to the same origin as the frontend because the development server is acting as a proxy.
+
+Therefore, normal development requests do not need a CORS preflight just to cross between those local ports.
+
+The Flask application also enables `CORS(app)` as a fallback for situations where the development proxy is not involved.
+
+The running application does not need to communicate with NASA at all.
+
+The NASA dependency exists only during offline data processing.
+
+This is an important architectural decision because the running dashboard does not break merely because NASA's website is temporarily unavailable.
+
+## 18. Frontend architecture using React
+
+Now I will explain the frontend.
+
+The project uses React 19 and D3.js 7.
+
+The main entry point is:
+
+`src/main.jsx`
+
+It creates a React root and renders the application inside `StrictMode`.
+
+StrictMode is especially relevant here because many components use effects that attach event listeners, create animation loops, or perform fetch requests.
+
+In development, StrictMode deliberately exercises effect setup and cleanup more aggressively by mounting and cleaning up components again.
+
+This helps identify lifecycle problems.
+
+The main application component is:
+
+`src/App.jsx`
+
+It is the owner of the shared state.
+
+### Why keep shared state in App.jsx?
+
+The project has five panels.
+
+If each panel directly communicated with every other panel, the number of relationships would grow quickly.
+
+For five panels, a direct all-to-all design can require up to:
+
+\[
+5 \times 4 = 20
+\]
+
+directed connections.
+
+Instead, the project uses **lifting state up**.
+
+The parent component owns the shared values, and the panels communicate through callbacks and props.
+
+This creates a central point of coordination.
+
+There are two main linked-state values:
+
+- `hoverTime`
+- `selection`
+
+The first represents the time currently being hovered.
+
+The second represents a brushed or selected interval.
+
+The panels do not call each other directly.
+
+They call a setter in the parent, and the parent passes the updated value back down through props.
+
+## 19. App.jsx: state management
+
+The application manages several state variables.
+
+### Data
+
+`data` holds the hourly observations returned by Flask.
+
+It is passed as a prop to V1, V2, V3, and V4.
+
+### Loading state
+
+`loading` indicates whether a request is currently running.
+
+It controls the progress indicator and Apply button.
+
+### Error state
+
+`error` stores an API error message so the user can see whether the backend is unavailable or a request failed.
+
+### Committed date range
+
+`start` and `end` represent the active range currently used to fetch data.
+
+### Draft date range
+
+`draftStart` and `draftEnd` represent what the user is currently editing in the date inputs.
+
+This is an important user-experience decision.
+
+Typing a date such as `2015` should not trigger a fetch for every intermediate input string.
+
+Otherwise, the browser could send several unnecessary requests while the user is still typing.
+
+Instead, the user edits the draft values and clicks Apply.
+
+Only then does the application commit the range and fetch the corresponding data.
+
+This is similar to debouncing, but an explicit Apply button provides clearer user control.
+
+### Shared cursor and selection
+
+`hoverTime` stores the currently hovered date.
+
+`selection` stores the selected start and end times.
+
+These two values drive the linked interactions between the visualisation panels.
+
+## 20. applyRange: the single entry point for range changes
+
+The project has a function called:
+
+`applyRange(newStart, newEnd)`
+
+It is the single entry point for committing a new date range.
+
+It performs four operations:
+
+1. Updates the committed start date.
+2. Updates the committed end date.
+3. Updates the draft dates.
+4. Clears the old hover time and selection.
+
+Why clear hover and selection?
+
+Because a cursor or brush selection from the previous range might no longer correspond to the newly loaded data.
+
+Every major range-changing interaction goes through this function:
+
+- Apply button.
+- Historical presets.
+- Zoom in.
+- Zoom out.
+- Pan left.
+- Pan right.
+- Drag selection in V1.
+- Storm selection in V5.
+
+This centralises the state transition and prevents different controls from updating the range inconsistently.
+
+## 21. Zoom and pan functionality
+
+The dashboard provides date-range zoom and pan controls.
+
+The project uses `date-fns` for date calculations.
+
+The maximum range controlled by the zoom buttons is approximately 730 days, or two years.
+
+The minimum range is two days.
+
+### Zoom in
+
+Zooming in halves the duration while keeping the centre of the current date range fixed.
+
+This is called centre-preserving zoom.
+
+For example, suppose the current range is 20 days.
+
+Zooming in produces approximately a 10-day range around the same midpoint.
+
+The implementation uses `Math.floor` and `Math.ceil` when splitting the new range so that odd numbers of days do not accidentally disappear.
+
+### Zoom out
+
+Zooming out doubles the duration, subject to the maximum range constraint and the dataset boundaries.
+
+### Pan
+
+Panning shifts the current range by approximately one-quarter of its duration.
+
+The code also clamps the range to the start and end dates of the available dataset.
+
+When the user reaches an edge, the implementation preserves the range duration instead of accidentally shrinking it.
+
+### An important limitation
+
+The 730-day restriction is enforced by the zoom and pan buttons.
+
+However, the date inputs themselves are not subject to the same restriction.
+
+A user can manually enter a 30-year range.
+
+That can generate a very large request and a roughly 60 MB JSON response.
+
+This is a known performance limitation that should be fixed using server-side range validation and downsampling.
+
+## 22. Fetching the data from Flask
+
+The frontend uses a memoised callback:
+
+`useCallback()`
+
+The callback fetches:
+
+`/api/data?start=${start}&end=${end}`
+
+The relevant effect depends on the callback.
+
+Because the callback depends on `start` and `end`, its identity changes when the committed range changes.
+
+The effect therefore triggers a fetch when the date range changes rather than on every unrelated render.
+
+### Why check `response.ok`?
+
+The browser's `fetch()` API does not automatically reject a promise just because the server returned an HTTP 404 or 500 status.
+
+A response can be received successfully at the network level while still representing an unsuccessful HTTP operation.
+
+So the project checks:
+
+`r.ok`
+
+If it is false, the code creates an error that the catch handler can display.
+
+The header then shows an error message explaining that the API may not be running on port 5000.
+
+### A missing improvement
+
+The main `App.jsx` fetch does not use an `AbortController`.
+
+If a user rapidly changes the range several times, multiple requests can remain in flight.
+
+An older request could finish after a newer request and overwrite the latest data.
+
+This is a classic asynchronous race condition.
+
+The V5 component uses `AbortController` for its own fetches, but the main application fetch has not yet adopted the same protection.
+
+## 23. React and D3: division of responsibilities
+
+A very important architectural point is how React and D3 work together.
+
+They are not being used as two competing rendering systems.
+
+They have separate responsibilities.
+
+**React owns the application state and component lifecycle.**
+
+**D3 owns the actual chart drawing and interaction calculations.**
+
+For example, React renders an SVG container.
+
+Inside a `useEffect`, D3 selects that SVG and creates the axes, points, lines, cursor, and other visual elements.
+
+The project frequently uses a pattern such as:
+
+`d3.select(svgRef.current)`
+
+followed by:
+
+`svg.selectAll('*').remove()`
+
+and then redraws the chart.
+
+This gives D3 clear control over its chart subtree.
+
+One reason for this division is that D3 has imperative zoom, brush, and drag behaviours that modify graphical elements.
+
+Trying to have React and D3 both independently manage the same SVG nodes can create ownership and reconciliation problems.
+
+For this project, React manages the surrounding application and D3 handles the chart internals.
+
+## 24. Linked views: synchronising all five panels
+
+The linked-view mechanism is the heart of the frontend.
+
+The shared state is:
+
+- `hoverTime`
+- `selection`
+
+The behaviour works as follows.
+
+### Synced hover cursor
+
+Suppose the user moves the mouse over V1.
+
+V1 converts the horizontal pixel position back into a date.
+
+It finds the closest observation and calls:
+
+`setHoverTime(t)`
+
+React stores the new value and passes it to the linked panels.
+
+Their individual hover effects react to the change.
+
+V1 moves its vertical cursor.
+
+V2 highlights the corresponding scatter point.
+
+V3 moves its cursor across the heatmap.
+
+V5 moves its playhead to the corresponding day when it is paused.
+
+V4 is not linked in the current implementation.
+
+### Shared brushed selection
+
+The user can drag over a time range in V1.
+
+V1 calculates the start and end dates represented by the drag.
+
+It updates the parent's `selection` and the pending date range.
+
+The other linked panels display the same selected interval.
+
+V5 shows the selected period as a highlighted band along its 30-year timeline.
+
+### Range loading
+
+When the user selects a storm from V5, it calls the parent's `applyRange()` function.
+
+The application requests the new date window from Flask, and the other panels redraw using the new data.
+
+### Why separate the drawing effect from the hover effect?
+
+This is an important performance decision.
+
+Redrawing a chart from scratch is comparatively expensive.
+
+Moving a cursor line is much cheaper.
+
+If every mouse movement caused every chart to be rebuilt, the dashboard could become unresponsive.
+
+Therefore, V1, V2, and V3 keep their chart scales and parsed data in a React ref.
+
+For example:
+
+`chartRef.current = { xScale, parsed, bisectDate, ... }`
+
+A separate lightweight effect reads this stored information and moves only the relevant cursor or highlight.
+
+This way, moving the mouse does not rebuild the entire visualisation.
+
+## 25. Panel V1: Time-Series Overview
+
+The first panel is:
+
+`V1.jsx`
+
+It is the primary time-navigation panel.
+
+It contains four stacked time-series charts sharing a common time axis.
+
+The four variables are:
+
+1. Solar-wind speed.
+2. Proton density.
+3. IMF Bz.
+4. Dynamic pressure.
+
+Each chart shows how one physical variable changes over time.
+
+The panel uses SVG because the number of rendered marks is manageable and the visualisation needs individual interactions.
+
+### Configuration-driven chart structure
+
+The project maintains a configuration array containing information such as:
+
+- Data key.
+- Display label.
+- Colour.
+- Whether the chart should display a zero reference line.
+
+For Bz, the zero line is particularly important.
+
+A negative Bz means the field is southward, while a positive Bz means it is northward.
+
+The sign is scientifically meaningful, so the zero line helps the user interpret the plot.
+
+### Responsive redraw using ResizeObserver
+
+D3 requires actual pixel dimensions to calculate scales and positions.
+
+But the dashboard uses CSS Grid, so panel sizes can change when the browser window is resized.
+
+The project uses:
+
+`ResizeObserver`
+
+It observes the chart container.
+
+Whenever its dimensions change, it increments a small state counter.
+
+The chart redraw effect depends on that counter and therefore recalculates the dimensions and redraws.
+
+The observer is disconnected during cleanup.
+
+### Storm shading
+
+V1 also creates red shaded bands indicating periods when `storm_flag` is active.
+
+It scans the records, detects when a storm begins and ends, and creates intervals.
+
+Those intervals are drawn behind the time-series lines.
+
+This makes storm activity immediately visible.
+
+One known limitation is that if the selected data ends while the code is still inside a storm, the final interval is not explicitly closed and pushed. The last storm band can therefore be missing.
+
+### Hovering and nearest-point search
+
+This is an important algorithmic detail.
+
+When the mouse moves over the chart, the browser provides an x-coordinate in pixels.
+
+D3's scale converts that pixel position back into a date using:
+
+`xScale.invert()`
+
+The chart then uses:
+
+`d3.bisector(d => d.t).center`
+
+to locate the nearest observation in the sorted time array.
+
+This is a binary-search operation.
+
+Its time complexity is:
+
+\[
+O(\log n)
+\]
+
+A linear search would take:
+
+\[
+O(n)
+\]
+
+for every mouse movement.
+
+The data is already sorted by the backend, so the binary search can safely operate on the time array.
+
+The `.center` method chooses the closest neighbouring observation rather than simply choosing the preceding or following point.
+
+This is what makes the cursor snap to the nearest actual measurement.
+
+### Drag-to-select
+
+V1 also implements a manual drag selection.
+
+It uses mouse down, mouse move, and mouse up events to draw a rectangle that grows as the user drags.
+
+When the mouse is released, the pixel boundaries are converted back into dates.
+
+The selected date range is then passed to the parent state.
+
+The mouse-up listener is registered on `window`, not only on the SVG.
+
+That means if the user starts dragging inside the chart and releases outside the chart, the selection can still complete properly.
+
+The D3 event uses a namespace such as `.v1`, allowing cleanup to remove only the listener owned by this panel.
+
+## 26. Panel V2: Phase Space Explorer
+
+The second panel is:
+
+`V2.jsx`
+
+It is a scatter plot showing:
+
+- Solar-wind speed on the x-axis.
+- Proton density on the y-axis.
+- Bz represented by point colour.
+
+The purpose is different from V1.
+
+V1 shows when a phenomenon happens.
+
+V2 shows what combinations of physical conditions occur.
+
+For example, slow and dense solar wind may form one cluster, while fast and less dense wind may occupy another region.
+
+CME ejecta can appear as a distinctive group of outliers.
+
+This relationship is difficult to understand using only separate time-series lines.
+
+### Diverging colour scale
+
+The project uses:
+
+`d3.interpolateRdBu`
+
+This is a diverging colour scale.
+
+A diverging scale is appropriate when the data has a meaningful centre point, such as zero.
+
+For Bz, the zero value separates northward and southward magnetic-field directions.
+
+The project calculates the maximum absolute extent and uses a symmetric domain around zero.
+
+This guarantees that zero maps to the middle colour.
+
+The domain is reversed so that negative Bz maps to red and positive Bz maps to blue.
+
+This is a deliberate visual mapping because southward Bz is the more important storm-driving condition.
+
+### Zooming
+
+V2 supports D3 zoom interactions.
+
+The zoom scale is limited between 1 and 10.
+
+A translation extent also prevents the user from panning the entire dataset outside the visible plotting region.
+
+When a zoom occurs, D3 creates rescaled x and y scales.
+
+It updates the axes and point positions using those transformed scales.
+
+The current zoomed scales are also stored in a ref.
+
+This is necessary because the separate linked-hover effect must position its highlight ring using the currently zoomed coordinates rather than the original coordinates.
+
+Otherwise, zooming could cause the highlight ring to detach from its actual data point.
+
+## 27. Panel V3: Event Spectrogram
+
+The third panel is:
+
+`V3.jsx`
+
+It displays four horizontal colour bands:
+
+1. Bz.
+2. Solar-wind speed.
+3. Proton density.
+4. Kp.
+
+Every horizontal pixel column represents a time interval.
+
+The colour encodes the value of a particular parameter.
+
+This provides a compact way of inspecting multiple variables across a long date range.
+
+### Why Canvas and SVG together?
+
+A two-year hourly dataset contains more than 17,000 time points.
+
+For four rows, that would require more than 68,000 heatmap cells.
+
+Creating a separate SVG rectangle for every cell would introduce tens of thousands of DOM nodes.
+
+That would increase browser overhead.
+
+Therefore, the project uses HTML5 Canvas for the heatmap cells.
+
+The code calculates each cell's colour and draws it using:
+
+`ctx.fillRect()`
+
+The project then overlays an SVG layer for the axes, labels, storm bands, and other low-count graphical elements.
+
+This is called a hybrid rendering approach.
+
+### Device-pixel ratio
+
+The Canvas drawing also accounts for:
+
+`window.devicePixelRatio`
+
+On high-DPI displays, one CSS pixel may correspond to multiple physical display pixels.
+
+The project scales the Canvas buffer according to the device-pixel ratio and adjusts the drawing context using `ctx.scale()`.
+
+This keeps the heatmap crisp rather than blurry.
+
+### Minimum cell width
+
+The drawing code uses a minimum cell width of one pixel.
+
+When the dataset covers a long time range, the calculated width of one observation can become smaller than one CSS pixel.
+
+Using `Math.max(1, Math.ceil(colW))` helps prevent the rendered bands from appearing as sparse lines with gaps.
+
+Missing values are skipped, allowing the background to show through.
+
+### Different colour functions
+
+Each row uses an appropriate colour mapping.
+
+- Bz uses a diverging RdBu scale because zero has physical meaning.
+- Speed uses the sequential Viridis scale.
+- Density uses Plasma.
+- Kp uses a fixed Yellow-Orange-Red scale from 0 to 9.
+
+Why a fixed scale for Kp?
+
+Because Kp has an absolute interpretation.
+
+A Kp value of 5 should look the same regardless of the other values in the selected date range.
+
+The main visualisation principles are:
+
+**Use diverging colour scales for signed quantities, sequential colour scales for magnitudes, and fixed domains when the variable has an absolute scale.**
+
+## 28. Panel V4: Storm Event Inspector
+
+The fourth panel is:
+
+`V4.jsx`
+
+Its responsibility is to analyse one storm in more detail.
+
+It takes the first storm found in the currently loaded dataset and extracts the first 72 hourly samples starting from that storm's onset.
+
+Why 72 hours?
+
+Because the main phase and early recovery of a geomagnetic storm often unfold over approximately three days.
+
+The panel displays a selected parameter and provides summary statistics such as:
+
+- Peak pressure.
+- Minimum Bz.
+- Minimum SYM-H.
+
+### Detecting the storm onset
+
+The code looks for a row where:
+
+`storm_flag === 1`
+
+and the preceding row was not a storm.
+
+This detects the rising edge of a storm event.
+
+It therefore identifies the start of the event rather than an arbitrary hour in the middle of it.
+
+The result is memoised using:
+
+`useMemo()`
+
+with the data array as its dependency.
+
+That means the storm search is recalculated when the loaded data changes rather than on every unrelated render.
+
+### Comparing two storms
+
+V4 also supports pinning a storm as a reference.
+
+The user can inspect the first storm, click a pin button, then load another storm.
+
+The panel draws the two events as separate lines on the same axes.
+
+An important design decision is that the x-axis represents:
+
+**Hours since storm onset**, from 0 to 71.
+
+It does not use absolute calendar time.
+
+This allows two events from completely different decades to be compared directly.
+
+The y-axis also uses a fixed domain for each selected physical parameter.
+
+This makes the comparison consistent rather than allowing each storm to scale itself independently.
+
+### An important limitation
+
+V4 is not connected to the shared hover-time and selection state.
+
+It receives the data prop but does not receive the linked interaction props.
+
+Therefore, moving the cursor in V1 does not move a corresponding cursor in V4.
+
+This is a known inconsistency.
+
+The natural improvement would be to pass the shared hover state into V4 and display the corresponding hour on the 72-hour event timeline.
+
+There is also a null-handling issue in some of its summary calculations.
+
+In JavaScript:
+
+`Number(null) === 0`
+
+So missing measurements can incorrectly become zero when calculating some summary statistics.
+
+The point-by-point plotting code handles missing values more carefully than those summary expressions.
+
+## 29. Panel V5: Orbital Exposure Simulator
+
+The fifth panel is:
+
+`V5.jsx`
+
+This is the largest frontend component in the project.
+
+It is an animated simulator that plays through the historical space-weather data.
+
+It displays:
+
+- The Sun.
+- Four orbiting planets.
+- Streaming solar-wind particles.
+- Storm events.
+- CME animations.
+- Expanding shock rings.
+- Earth's magnetosphere.
+- A 30-year timeline.
+
+The goal is to connect the numerical data to an intuitive physical representation of what space weather does.
+
+### Why is this panel implemented differently?
+
+V5 uses HTML5 Canvas.
+
+It is a continuous animation intended to run at approximately 60 frames per second.
+
+The project deliberately allows the animation to operate imperatively rather than sending every frame through React state.
+
+The main component uses one mount-only `useEffect()` with an empty dependency array.
+
+Inside that effect, the code uses normal JavaScript:
+
+- `querySelector`.
+- `addEventListener`.
+- Canvas drawing operations.
+- `requestAnimationFrame`.
+
+React does not rerender the entire simulator for every animation frame.
+
+This avoids unnecessary React reconciliation overhead for a subtree whose actual visual content is being drawn directly onto a Canvas.
+
+### Lifecycle cleanup
+
+Because the simulator bypasses normal React rendering for its internal animation, it must manage resources carefully.
+
+The cleanup function:
+
+- Marks the simulation as disposed.
+- Clears the exported API reference.
+- Aborts in-flight fetch requests.
+- Cancels the animation frame.
+- Disconnects the ResizeObserver.
+- Removes window-level mouse listeners.
+
+This is particularly important because StrictMode exercises mount and cleanup behaviour again during development.
+
+Without proper cleanup, an unmounted component might leave behind an animation loop that continues consuming CPU.
+
+## 30. The two-ref bridge: integrating V5 with React
+
+This is one of the most interesting frontend engineering decisions.
+
+V5 needs to interact with the shared state in `App.jsx`.
+
+However, the animation loop is created once during mount.
+
+That means it cannot simply capture React state values and expect them to remain current forever.
+
+This is the classic **stale closure problem**.
+
+The project solves it using two refs.
+
+### Ref 1: React to simulator
+
+The first ref is:
+
+`linkRef`
+
+It contains values such as:
+
+- Current start date.
+- Current end date.
+- Current selection.
+- `applyRange`.
+- `setHoverTime`.
+
+A small effect updates `linkRef.current` after every React render.
+
+The animation loop reads the current values from the ref.
+
+This means the long-running animation loop sees the latest React state without being recreated whenever that state changes.
+
+### Ref 2: Simulator to React
+
+The second ref is:
+
+`apiRef`
+
+The simulator publishes functions such as:
+
+- `onExternalHover`.
+- `onRangeChange`.
+
+Small React effects call these functions whenever the corresponding shared state changes.
+
+So the data flows in both directions:
+
+- React can send new state to the simulator.
+- The simulator can send user interactions back to React.
+
+The refs provide a two-way bridge without requiring the full simulator to rerender continuously.
+
+This is a useful pattern when integrating an imperative animation engine with a declarative framework like React.
+
+## 31. Bidirectional linking and feedback-loop prevention
+
+V5 does more than display the global timeline.
+
+It also participates in the linked hover system.
+
+### Broadcasting while playing
+
+When the animation is running, V5 calculates the current simulated day.
+
+It checks whether that day lies inside the date range currently loaded by the other visual panels.
+
+If it does, V5 broadcasts the date through:
+
+`setHoverTime()`
+
+This causes V1, V2, and V3 to move their cursors.
+
+### Why throttling is necessary
+
+The simulator may render 60 frames per second.
+
+Broadcasting every frame would cause repeated updates to the other panels, even when the simulated date has not meaningfully changed.
+
+The project applies two restrictions:
+
+1. Broadcast only when the simulated day changes.
+2. Require at least approximately 80 milliseconds between broadcasts.
+
+This is a throttling mechanism.
+
+It prevents the linked dashboard from repeatedly updating four other visualisations at the full animation frame rate.
+
+V5 also checks the selected range.
+
+It only broadcasts dates available in the other panels.
+
+When it leaves that range, it clears the shared hover state once.
+
+### Receiving external hover while paused
+
+When the simulator is paused, it can respond to a hover originating from another panel.
+
+For example, hovering over a point in V1 can move V5's playhead to the corresponding date.
+
+However, a problem can occur.
+
+V5 broadcasts a date.
+
+React stores it.
+
+React passes the same value back to V5.
+
+V5 might interpret that as a new external command and move its playhead again.
+
+This can create a feedback loop.
+
+The project prevents it by comparing the incoming day with:
+
+`lastSentDay`
+
+If the received date is the date V5 just broadcast, it is treated as an echo and ignored.
+
+The simulator also ignores external hover while it is actively playing or while the user is dragging its timeline.
+
+These guards help maintain bidirectional synchronisation without infinite interaction loops.
+
+### Selecting a storm from V5
+
+The simulator also allows users to select a storm.
+
+When a storm is selected, the project calculates a window around it.
+
+The loaded range contains:
+
+- Two days before the event.
+- The complete event.
+- Three days after the event.
+
+Why?
+
+Because an analyst wants to see the quiet solar-wind conditions leading into the storm and the recovery period afterwards.
+
+V5 calls the parent's `applyRange()` function with this date window.
+
+A `suppressRangeSeek` guard prevents the simulator from immediately reacting to its own range change by moving its playhead back.
+
+## 32. The animation loop
+
+V5 uses:
+
+`requestAnimationFrame()`
+
+The animation loop receives a timestamp from the browser.
+
+It calculates the elapsed time since the previous frame:
+
+`dt = (ts - lastTs) / 1000`
+
+The code clamps this elapsed time to a maximum of approximately 0.12 seconds.
+
+Then it advances the simulation according to:
+
+`simDay += daysPerSecond * dt`
+
+### Why use delta time?
+
+If the simulation advanced by a fixed number of days per frame, its speed would depend on the monitor's refresh rate and the browser's frame rate.
+
+For example, a display running at 120 Hz could advance the simulation twice as quickly as a 60 Hz display.
+
+Using elapsed time means that the simulation advances at approximately the same real-world rate regardless of how many frames the browser renders.
+
+### Why clamp delta time?
+
+Suppose the user switches to another browser tab.
+
+The browser may pause `requestAnimationFrame()` while the tab is inactive.
+
+When the user returns, the elapsed time may be very large.
+
+Without a clamp, the simulator might jump many days forward immediately.
+
+That could also cause many historical events to be processed in one update.
+
+The maximum-delta guard prevents this large catch-up jump.
+
+This is a common technique in game loops and real-time simulations.
+
+### Update and render phases
+
+The loop separates:
+
+1. Time advancement.
+2. Storm-state updates.
+3. CME updates.
+4. Shock-ring updates.
+5. Rendering.
+
+This follows a conventional simulation loop: update the internal state first, then draw the resulting state.
+
+## 33. CME animation and shock rings
+
+V5 also simulates the visual arrival of CME events.
+
+It checks the current simulated day against the daily storm catalogue.
+
+Whenever the storm ID changes, it triggers the event once.
+
+This is called edge-triggered event handling.
+
+It is important because checking only whether a storm is active on every frame would spawn a new CME repeatedly throughout the storm.
+
+Instead, the code checks whether the storm identity has changed.
+
+When a storm begins:
+
+1. The simulator creates a CME animation object.
+2. The CME's progress advances during the animation loop.
+3. When it reaches its completion state, it becomes an expanding shock ring.
+4. The shock ring expands and gradually fades.
+5. Once invisible, the object is removed.
+
+The implementation updates the particle and ring arrays using reverse iteration when removing elements.
+
+This avoids skipping an element when removing items from an array during iteration.
+
+## 34. Earth's magnetosphere visualisation
+
+One of the most visually important features of V5 is how it displays the magnetosphere during a storm.
+
+Under normal conditions, the magnetosphere has a more extended shape.
+
+When solar wind pressure and geomagnetic activity increase:
+
+- The day-facing side becomes compressed.
+- The night-side magnetic tail becomes stretched.
+
+The simulator visually represents this behaviour.
+
+It calculates the direction towards the Sun using:
+
+`Math.atan2()`
+
+It then draws:
+
+- A compressed bow-shock-like arc on the sun-facing side.
+- A stretched tail on the opposite side.
+- A glow representing auroral activity.
+
+### What is physically accurate and what is artistic?
+
+This distinction is important in an interview.
+
+The qualitative shape is physically motivated.
+
+The solar wind does compress the day-side magnetosphere and stretch its night-side tail.
+
+However, the compression and stretching constants used by the simulator are hand-tuned visual constants.
+
+They are not derived from a complete quantitative magnetospheric model.
+
+For example, the code uses different compression and stretching values depending on whether the storm is moderate, intense, or severe.
+
+A more physically grounded approach could use the Shue et al. magnetopause standoff relationship, in which the standoff distance depends on dynamic pressure approximately as:
+
+\[
+r_0 \propto P_{\text{dyn}}^{-1/6.6}
+\]
+
+The project calculates dynamic pressure but does not yet use this equation to drive the magnetosphere geometry.
+
+So the honest explanation is:
+
+**The simulation captures the qualitative physical behaviour, while the exact geometric constants are visual approximations.**
+
+This is a clear future improvement rather than something to overclaim.
+
+### Planet positions
+
+The simulator also uses approximate circular orbits with the real relative orbital periods for the four planets.
+
+The periods include:
+
+- Mercury: 88 days.
+- Venus: 225 days.
+- Earth: 365.25 days.
+- Mars: 687 days.
+
+The orbits are circular rather than elliptical, which is another visual simplification.
+
+### Named storms
+
+The simulator contains a table of historically famous storms.
+
+It attempts to match them to detected events within a three-day window.
+
+These labels are primarily a presentation feature. The guide explicitly notes that they are not an independent scientific verification of every storm.
+
+### The 30-year timeline
+
+At the bottom of V5, the simulator displays a timeline containing:
+
+- Year ticks.
+- Coloured storm markers.
+- Marker heights based on intensity.
+- Storm peak positions.
+- The currently loaded date range.
+- The user's selected interval.
+- A playhead.
+
+The timeline acts as both a historical overview and an interactive scrubber.
+
+## 35. Why SVG in some panels and Canvas in others?
+
+This is a very good engineering question.
+
+SVG and Canvas are both useful for visualisation, but they have different performance and interaction characteristics.
+
+### SVG
+
+SVG creates graphical elements in the DOM.
+
+Each element can have attributes, event handlers, styles, and a presence that can be inspected in browser developer tools.
+
+This is useful when the visualisation has a relatively small number of marks and requires individual interaction.
+
+The project uses SVG in:
+
+- V1: Time-series Overview.
+- V2: Phase Space Explorer.
+- V4: Storm Event Inspector.
+
+### Canvas
+
+Canvas renders pixels directly.
+
+It does not create a separate DOM element for every visual mark.
+
+This is useful when the number of marks is high or when an animation needs continuous redrawing.
+
+The project uses Canvas in:
+
+- V3: Event Spectrogram.
+- V5: Orbital Exposure Simulator.
+
+### V3 uses hybrid rendering
+
+V3 uses Canvas for the thousands of heatmap cells.
+
+It uses an SVG overlay for axes, labels, colour bars, and storm bands.
+
+This combines efficient dense rendering with the convenience of SVG for the smaller interactive elements.
+
+The general engineering rule is:
+
+**Use SVG when you need per-element interaction and the mark count is manageable. Use Canvas when the mark count is high or the scene is animated.**
+
+## 36. Database and storage design
+
+The project does not use a traditional database.
+
+There is:
+
+- No SQL database.
+- No MongoDB.
+- No SQLite.
+- No ORM.
+
+The processed dataset is stored in CSV and Parquet files.
+
+The Flask backend loads the CSV into a pandas DataFrame when it starts.
+
+All requests then read from this in-memory DataFrame.
+
+### Why is this reasonable here?
+
+There are several reasons.
+
+First, the dataset is static during runtime.
+
+The dashboard does not add or modify individual observations.
+
+Second, the complete processed dataset contains 271,752 rows and is manageable for the intended local development environment.
+
+Third, the queries are analytical date-range filtering and aggregation operations.
+
+Pandas already provides the required operations efficiently.
+
+Fourth, there is no need for relational transactions, concurrent writes, or user-specific persistence.
+
+So an in-memory DataFrame is a reasonable choice for this particular academic analytics application.
+
+### When would this design stop being appropriate?
+
+If the project expanded to much larger datasets, needed frequent incremental updates, supported many concurrent users, or required historical queries over multiple independent datasets, a database or time-series storage system would become more attractive.
+
+It is important to understand that not using a database is not automatically a weakness.
+
+It is a trade-off based on the actual requirements.
+
+## 37. Complete user interaction example: exploring the Halloween 2003 storm
+
+Let me explain one complete user journey.
+
+Suppose a user opens the dashboard.
+
+The application starts with the date range around the Halloween 2003 geomagnetic storm.
+
+`App.jsx` triggers a request to:
+
+`/api/data?start=2003-10-25&end=2003-11-10`
+
+The Vite development proxy forwards the request to Flask.
+
+Flask applies a Boolean date mask to the in-memory DataFrame.
+
+It returns approximately 400 hourly records for that period as JSON.
+
+The React application stores this array in its `data` state.
+
+The same array is passed to V1, V2, V3, and V4.
+
+Meanwhile, V5 independently requests the daily aggregates and the full storm catalogue.
+
+Now the five panels display the same historical period from different perspectives.
+
+**V1** shows the four time-series curves. The Bz panel turns strongly negative, and storm periods are shaded.
+
+**V2** shows how speed and density combine during the event. The storm observations appear as a distinctive group in phase space.
+
+**V3** shows the four scientific variables as a dense heatmap. The storm appears as a strong colour change across the Bz and Kp rows.
+
+**V4** identifies the first storm onset and displays the following 72 hours, along with summary statistics.
+
+**V5** places the playhead on the 30-year timeline at the corresponding historical period.
+
+Now suppose the user moves the mouse over V1 at the time when Bz becomes strongly southward.
+
+V1 converts the mouse coordinate into a date using the inverse D3 scale.
+
+It finds the closest record using binary search.
+
+It calls `setHoverTime()` in the parent component.
+
+React updates the shared state.
+
+V1, V2, and V3 display the corresponding cursor or highlight. If V5 is paused, its playhead also moves to that day.
+
+This is how a single user interaction becomes coordinated across several independent visualisations.
+
+## 38. Other important use cases
+
+There are five main use cases.
+
+### Use case 1: Explore a known storm
+
+A student or researcher can use the historical presets to load events such as Halloween 2003 or St. Patrick's Day 2015.
+
+All panels update to show the corresponding event.
+
+### Use case 2: Discover an unknown storm
+
+A user can inspect the 30-year timeline in V5.
+
+The 676 detected storms are drawn as coloured markers.
+
+Severe storms are displayed more prominently than moderate storms.
+
+The user can select an interesting event and automatically load a date range around it.
+
+This solves the needle-in-a-haystack problem of identifying rare events in a very long time series.
+
+### Use case 3: Animate historical space weather
+
+A presenter can press Play in V5.
+
+The simulation moves through historical solar-wind conditions, while the orbiting planets, wind particles, and storm animations update.
+
+When the playhead crosses a storm event, a CME animation is triggered and the magnetosphere changes shape.
+
+### Use case 4: Compare two storms
+
+A researcher can load one storm, pin it as a reference, then load another storm.
+
+V4 aligns both events by hours since storm onset.
+
+This allows two storms from different years to be compared on the same axes.
+
+### Use case 5: Rebuild the dataset
+
+A data engineer can rerun the offline extraction, parsing, and processing scripts.
+
+After the output CSV and Parquet have been regenerated, the engineer copies the new CSV into the server directory and restarts Flask.
+
+The orbital data is then recomputed at startup.
+
+One limitation is that this handoff is manual and is not automatically verified.
+
+## 39. Important algorithms and time complexity
+
+There are several algorithms worth explaining clearly.
+
+### Algorithm 1: Storm detection
+
+A single-pass state machine over the SYM-H time series.
+
+Time complexity:
+
+\[
+O(n)
+\]
+
+Additional space:
+
+\[
+O(k)
+\]
+
+where \(k\) is the number of detected storms.
+
+### Algorithm 2: Vectorised consecutive-run grouping
+
+The project uses:
+
+`(boundary).cumsum()`
+
+or:
+
+`(below != below.shift()).cumsum()`
+
+to identify consecutive groups.
+
+For example, suppose the index values are:
+
+`[10, 11, 12, 50, 51]`
+
+The differences are:
+
+`[NaN, 1, 1, 38, 1]`
+
+After filling the first value and checking whether the difference is greater than one:
+
+`[False, False, False, True, False]`
+
+The cumulative sum becomes:
+
+`[0, 0, 0, 1, 1]`
+
+This gives a group ID for each consecutive run.
+
+It is a vectorised alternative to writing a Python loop and is useful with pandas `groupby()`.
+
+### Algorithm 3: Binary search for the nearest time
+
+V1 uses D3's bisector to find the closest observation on every hover event.
+
+Time complexity:
+
+\[
+O(\log n)
+\]
+
+This is better than scanning the complete time array using a linear search.
+
+The precondition is that the time array is sorted.
+
+The backend ensures this by sorting the DataFrame before returning records.
+
+### Algorithm 4: Dynamic pressure calculation
+
+The vectorised pressure calculation performs a constant amount of arithmetic per row.
+
+Its complexity is:
+
+\[
+O(n)
+\]
+
+The important engineering detail is not computational complexity but validation against the NASA reference pressure using correlation and median ratio.
+
+### Algorithm 5: Percentile normalisation
+
+The project calculates first and ninety-ninth percentiles and scales the columns between zero and one.
+
+The exact complexity depends on the quantile implementation, but the guide describes it as approximately:
+
+\[
+O(n\log n)
+\]
+
+per column for a sorting-based quantile computation.
+
+### Algorithm 6: Daily aggregation
+
+The backend groups the hourly data by calendar date and uses column-specific aggregation functions.
+
+It is a vectorised groupby operation with approximately:
+
+\[
+O(n)
+\]
+
+processing work for the dataset.
+
+## 40. Performance optimisations
+
+The project contains several important performance decisions.
+
+First, hourly resampling reduces approximately 16 million observations to 271,752 records.
+
+Second, the data is processed year by year so that the entire raw 30-year dataset does not need to be held in memory during extraction.
+
+Third, Flask loads the CSV once at startup instead of reading it for every request.
+
+Fourth, daily aggregates and the full storm catalogue are precomputed at startup.
+
+Fifth, the API sends only 11 required columns rather than all 24 processed columns.
+
+Sixth, V3 and V5 use Canvas instead of creating many thousands of DOM nodes.
+
+Seventh, V1 uses binary search for hover interaction.
+
+Eighth, the expensive chart-drawing effects are separate from the lightweight cursor effects.
+
+Ninth, V5 throttles its shared-state broadcasts rather than broadcasting on every animation frame.
+
+Tenth, the animation uses delta-time updates, so its speed does not depend on the browser's frame rate.
+
+Eleventh, the download process is resumable, and intermediate yearly Parquet files avoid repeating previously completed work.
+
+Twelfth, pandas operations are vectorised wherever practical rather than using Python loops for large arrays.
+
+## 41. Performance limitations and scalability
+
+There is one particularly important performance limitation.
+
+The frontend's zoom and pan controls restrict the maximum range to two years.
+
+However, the user can manually enter a much larger date range in the input fields.
+
+A 30-year request can return all 271,752 records.
+
+The resulting JSON response is approximately 60 MB.
+
+The frontend then needs to parse that response and draw four large SVG time series.
+
+This is the clearest performance cliff in the project.
+
+### How would I improve it?
+
+I would implement server-side downsampling.
+
+For example, if a user requests a very long date range, the backend could reduce the time series to daily or otherwise appropriately sampled observations before returning the response.
+
+A visualisation-oriented algorithm such as Largest-Triangle-Three-Buckets, or LTTB, could also preserve the important visual shape of a line while reducing the number of plotted points.
+
+Other improvements would include:
+
+- Adding pagination or maximum response sizes.
+- Using Parquet rather than CSV at startup.
+- Precomputing `/api/storms` rather than grouping on every request.
+- Adding HTTP caching with ETags or appropriate Cache-Control headers.
+- Cancelling obsolete frontend requests using AbortController.
+- Reusing existing SVG nodes instead of always clearing and rebuilding them.
+- Considering a more scalable storage or query layer if the dataset becomes substantially larger.
+
+## 42. Validation and testing
+
+One important limitation is that the supplied project does not contain automated test suites.
+
+There are no pytest tests for the Python pipeline and no Vitest, Jest, or Playwright tests for the frontend.
+
+However, some forms of manual validation are present.
+
+### Pdyn validation
+
+The strongest validation mechanism is the dynamic-pressure check.
+
+It compares the calculated pressure against NASA's reference pressure using both correlation and median ratio.
+
+This check helped identify the alpha-particle correction bug.
+
+However, the current implementation prints diagnostics rather than raising assertions that stop the pipeline.
+
+### Pipeline reporting
+
+The pipeline prints information such as:
+
+- Row counts.
+- Valid measurement counts.
+- SYM-H statistics.
+- Storm counts by intensity.
+- Solar-wind type distributions.
+
+These reports can help a developer notice an unexpected output.
+
+### Dataset summary
+
+The project writes a `dataset_summary.json` file containing the processed row count, date range, column list, storm statistics, and solar-wind type distribution.
+
+### ESLint
+
+The frontend uses ESLint with React Hooks rules.
+
+This statically checks important patterns such as the use of Hook dependency arrays.
+
+### What tests would I add?
+
+I would start with tests for the most important scientific and data-processing mechanisms.
+
+For storm detection, I would test:
+
+- A two-hour dip produces no storm.
+- A three-hour dip produces one storm.
+- A missing value splits a run.
+- A very negative peak is classified as severe.
+
+For data cleaning, I would test that a fill value such as `9999.0` does not affect the resulting hourly mean.
+
+For the dynamic-pressure calculation, I would convert the correlation and ratio validation into assertions.
+
+For the Flask API, I would use the Flask test client to check that:
+
+- `/api/data` returns an array.
+- Each record contains all required fields.
+- Missing values become JSON null.
+- Invalid dates return a proper client error.
+- Inverted ranges are handled explicitly.
+
+For React, I would test:
+
+- Range application clears the old hover and selection.
+- Failed fetch requests produce a useful error.
+- Zoom operations respect the minimum and maximum dates.
+
+Finally, I would add an end-to-end smoke test using Playwright to start both servers and verify that all five panels render.
+
+## 43. Error handling and security
+
+The project is an academic local dashboard using public NASA data.
+
+It does not have:
+
+- User accounts.
+- Authentication.
+- Authorisation.
+- Session management.
+- API keys.
+- Secrets.
+- Database writes.
+
+All five API endpoints are public and read-only.
+
+This is reasonable for the current localhost use case, but there are important security and reliability considerations before deployment.
+
+### Debug mode
+
+The Flask app currently runs with:
+
+`debug=True`
+
+The Werkzeug interactive debugger can allow arbitrary code execution through the browser if the development server is exposed.
+
+Therefore, debug mode must be disabled before deployment.
+
+### CORS
+
+The Flask application uses:
+
+`CORS(app)`
+
+without a restricted origin list.
+
+This is acceptable for a local public-data demonstration but should be restricted for a deployed application.
+
+### Input validation
+
+The API does not properly validate the supplied start and end dates.
+
+Malformed dates can produce HTTP 500 responses.
+
+An inverted date range produces an empty list rather than a clear validation error.
+
+These should be handled explicitly.
+
+### Response-size limits
+
+The API has no server-side row cap or response-size limit.
+
+A 30-year request can return approximately 60 MB of JSON.
+
+Repeated requests can consume significant resources.
+
+### Invalid JSON edge case
+
+The `/api/data` endpoint replaces `NaN` with `None`.
+
+However, `/api/storms` does not handle every possible all-NaN Dst case in the same way.
+
+It can potentially emit the non-standard JSON token `NaN`.
+
+That should be normalised to `null` consistently.
+
+### Production deployment
+
+The project uses Flask's development server.
+
+A production deployment would require a WSGI server such as Gunicorn, typically behind a reverse proxy such as Nginx.
+
+It would also need proper configuration for debug mode, CORS, request validation, response limits, and potentially rate limiting.
+
+## 44. Project limitations and future improvements
+
+I would be transparent about the weaknesses of this implementation.
+
+### Limitation 1: No automated tests
+
+There is manual validation, but there is no automated regression suite.
+
+The most important next step is to add tests for fill-value removal, dynamic pressure, and storm detection.
+
+### Limitation 2: Unbounded date queries
+
+The frontend limits zoom buttons but not manual date-range inputs.
+
+A full 30-year query can produce a large JSON response and excessive SVG rendering.
+
+The solution is server-side downsampling and response limits.
+
+### Limitation 3: Storm detection is implemented multiple times
+
+The storm-detection logic exists in:
+
+- `pipeline.py`.
+- The `/api/storms` endpoint.
+- The startup orbital-data computation.
+- The V1 shading logic.
+
+There is duplicated logic across Python and JavaScript.
+
+A cleaner architecture would generate one authoritative storm catalogue and reuse it wherever possible.
+
+### Limitation 4: Security configuration
+
+The Flask application uses debug mode and permissive CORS.
+
+Both should be changed for deployment.
+
+### Limitation 5: Missing request validation
+
+The backend should validate date formats, check that start is not after end, and report empty ranges clearly.
+
+### Limitation 6: Race condition in the main fetch
+
+`App.jsx` does not cancel obsolete requests.
+
+A request for an earlier range could finish after a later request and overwrite the newer result.
+
+Adding `AbortController` would address this.
+
+### Limitation 7: CSV rather than Parquet at runtime
+
+The server reads the 92 MB CSV even though the pipeline already generates a Parquet file.
+
+Loading Parquet would reduce startup overhead.
+
+The large CSV is also committed to the repository, which is not ideal for long-term version control.
+
+### Limitation 8: V4 is not linked
+
+V4 receives the selected data but does not participate in the shared cursor and selection mechanism.
+
+It should be integrated with the other panels for a consistent user experience.
+
+### Limitation 9: Unused and duplicated code
+
+The project contains:
+
+- Six unused normalised columns.
+- A shadowed `compute_derived()` definition.
+- A commented-out D3 brush implementation.
+- Superseded standalone V2 and V5 prototypes.
+- Some duplicated storm-processing logic.
+
+These should be cleaned up.
+
+### Limitation 10: Manual pipeline handoff
+
+The data pipeline creates the final output, but copying the CSV into the server folder is a manual step.
+
+There is no automated checksum or handoff verification.
+
+A Makefile or a dedicated data-build command could automate this.
+
+### Limitation 11: Magnetosphere geometry is qualitative
+
+The simulator visually represents compression and stretching but does not quantitatively derive the geometry from dynamic pressure.
+
+A future version could use the Shue et al. magnetopause model.
+
+### Limitation 12: Accessibility
+
+Canvas-based visualisations are not automatically accessible to screen readers.
+
+The project would benefit from accessible textual summaries, keyboard navigation, and appropriate ARIA labels.
+
+## 45. Closing summary
+
+To summarise, Solar Wind and Space Weather Analytics is a full-stack scientific visualisation project that transforms approximately 30 years of NASA solar-wind measurements into an interactive space-weather exploration dashboard.
+
+The offline Python pipeline downloads the raw OMNI data year by year, extracts numerical records from NASA's HTML responses, removes missing-value markers, clips physically impossible measurements, resamples the data from one-minute to hourly resolution, joins additional Kp and Dst information, calculates dynamic pressure, detects geomagnetic storms, classifies solar-wind regimes, and exports the processed data.
+
+The Flask backend loads the processed dataset into an in-memory pandas DataFrame and exposes five read-only endpoints.
+
+The React and D3 frontend displays five different perspectives:
+
+- A time-series overview.
+- A phase-space scatter plot.
+- A four-parameter event spectrogram.
+- A storm-event comparison panel.
+- An animated orbital exposure simulator.
+
+The panels share a common hover time and selected interval through React state lifting.
+
+The rendering architecture uses SVG for interactive charts with a manageable number of elements, Canvas for dense heatmaps and real-time animation, and an SVG overlay where Canvas alone would make axes and labels inconvenient.
+
+The shipped processed dataset contains 271,752 hourly observations and 676 detected storm events.
+
+The most interesting engineering aspects are the early data reduction, fill-value handling before averaging, scientific validation of dynamic pressure, single-pass storm detection, linked-view architecture, binary-search hover interaction, and the use of refs to integrate a long-running imperative animation with React.
+
+The main lesson from the project is that building a scientific dashboard is not just about creating attractive charts.
+
+It requires the entire data lifecycle to work together:
+
+**Data acquisition, data cleaning, scientific validation, feature engineering, event detection, API design, frontend state management, rendering performance, and interactive visual analysis.**
+
+Thank you.
+
+---
+
+# Additional technical explanations to keep ready for follow-up questions
+
+These explanations are useful when an interviewer wants to go beyond the main speech.
+
+## A. Important technical terms
+
+| Term | Meaning in this project |
+|---|---|
+| Solar wind | A continuous stream of charged particles emitted by the Sun. |
+| CME | Coronal Mass Ejection; a large release of plasma and magnetic field from the Sun. |
+| Magnetosphere | The region around Earth dominated by Earth's magnetic field. |
+| Geomagnetic storm | A disturbance of Earth's magnetosphere caused by solar-wind interactions. |
+| OMNIWeb | NASA's public archive of merged solar-wind and geomagnetic measurements. |
+| Bow shock | The boundary where solar wind first encounters and slows around Earth's magnetic environment. |
+| IMF | Interplanetary Magnetic Field carried by the solar wind. |
+| Bz | North-south component of the interplanetary magnetic field. |
+| Magnetic reconnection | A process that changes magnetic-field connectivity and transfers energy between interacting magnetic fields. |
+| SYM-H | A high-resolution geomagnetic index associated with the ring current. |
+| Dst | A geomagnetic storm index commonly used to indicate storm intensity. |
+| Kp | Global geomagnetic activity index ranging from 0 to 9. |
+| AE | Auroral Electrojet index, associated with currents in the auroral zone. |
+| Dynamic pressure | The momentum flux of the solar wind, which pushes against Earth's magnetosphere. |
+| Fill value | A special numerical marker used to represent missing measurements. |
+| NaN | Not a Number; used in the processing pipeline to represent missing numerical data. |
+| ETL | Extract, Transform, Load; the structure of the offline data pipeline. |
+| Resampling | Changing time-series data from one sampling frequency to another. |
+| Hourly aggregation | Combining the minute-level observations within each hour. |
+| Vectorisation | Applying numerical operations to entire arrays or Series rather than looping in Python over individual elements. |
+| Boolean mask | An array of true/false values used to filter rows. |
+| Left join | Combining datasets while preserving every row from the left-hand dataset. |
+| Percentile normalisation | Scaling values using selected quantiles instead of the absolute minimum and maximum. |
+| Run-length detection | Identifying consecutive sequences that satisfy a condition. |
+| State machine | An algorithm that changes state based on the current input and existing state. |
+| `np.select()` | A vectorised way of selecting outputs based on multiple conditions. |
+| `groupby()` | A pandas operation that splits observations into groups and applies aggregations. |
+| React state | Data owned by a React component that can trigger component updates. |
+| Props | Values or callbacks passed from a parent React component to a child. |
+| Lifting state up | Moving shared state to a common parent so multiple child components stay synchronised. |
+| `useEffect()` | React Hook for synchronising a component with external systems and performing side effects. |
+| `useRef()` | React Hook for storing mutable values without triggering a rerender. |
+| Stale closure | A function retaining older variable values because it captured them during an earlier render. |
+| D3 scale | A function mapping data values to visual coordinates. |
+| `xScale.invert()` | Converts a visual coordinate back into a data value. |
+| D3 bisector | Binary-search utility for finding an element or closest point in sorted data. |
+| SVG | Scalable Vector Graphics; DOM-based graphical elements. |
+| Canvas | Pixel-based drawing surface without a separate DOM element for every mark. |
+| Device pixel ratio | Relationship between CSS pixels and physical screen pixels. |
+| `requestAnimationFrame()` | Browser API used to schedule animation updates. |
+| Delta time | Time elapsed between two animation frames. |
+| Throttling | Restricting how frequently an operation is performed. |
+| Debouncing | Waiting until rapid repeated input stops before triggering an operation. |
+| CORS | Cross-Origin Resource Sharing; browser policy controlling cross-origin requests. |
+| Vite proxy | Development-server mechanism that forwards requests to another backend. |
+| WSGI | Web Server Gateway Interface used to connect Python web applications to production servers. |
+| Parquet | Compressed columnar file format suited to analytical workloads. |
+| JSON serialisation | Converting data structures into JSON for transfer between backend and browser. |
+| AbortController | Browser API for cancelling requests such as obsolete fetch operations. |
+
+## B. Important variables and data fields
+
+| Field | Unit | Meaning |
+|---|---|---|
+| `datetime` | Timestamp | Observation time |
+| `flow_speed_kms` | km/s | Solar-wind speed |
+| `proton_density_ncc` | particles/cm³ | Proton number density |
+| `imf_mag_scalar_nT` | nT | Magnitude of the interplanetary magnetic field |
+| `bz_gsm_nT` | nT | North-south IMF component |
+| `pdyn_computed_nPa` | nPa | Calculated dynamic pressure |
+| `sym_h_nT` | nT | High-resolution geomagnetic index |
+| `dst_omni` | nT | Dst geomagnetic index |
+| `kp` | 0–9 | Global geomagnetic activity index |
+| `ae_index_nT` | nT | Auroral Electrojet index |
+| `bz_southward` | 0/1/missing | Indicator for negative Bz |
+| `storm_flag` | 0/1 | Whether the hour belongs to a detected storm |
+| `sw_type` | Category | Slow stream, fast stream, CME ejecta, or unknown |
+| `sw_type_code` | Integer | Numerical category code |
+| `*_norm` | 0–1 | Percentile-normalised variables, currently unused by the frontend |
+
+## C. Important filenames and their responsibilities
+
+| File | Responsibility |
+|---|---|
+| `DataPreprocessing/dataset_extractor.py` | Downloads NASA data in yearly chunks and handles resumability and retries. |
+| `DataPreprocessing/parse_html.py` | Extracts numeric measurements from NASA's HTML `<pre>` block. |
+| `DataPreprocessing/pipeline.py` | Cleans, resamples, derives physical quantities, detects storms, classifies wind regimes, and exports the dataset. |
+| `server/app.py` | Flask application, CSV loading, API endpoints, daily aggregation, and storm catalogue generation. |
+| `src/main.jsx` | Creates the React root and mounts App. |
+| `src/App.jsx` | Owns shared state, fetches hourly data, handles range controls, and lays out the panels. |
+| `src/components/V1.jsx` | Time-series overview. |
+| `src/components/V2.jsx` | Phase-space scatter plot. |
+| `src/components/V3.jsx` | Canvas heatmap with SVG overlay. |
+| `src/components/V4.jsx` | 72-hour storm-event inspector. |
+| `src/components/V5.jsx` | Animated orbital simulator. |
+| `vite.config.js` | Vite setup and proxy forwarding `/api` to Flask. |
+| `package.json` | Frontend dependencies and scripts. |
+| `eslint.config.js` | ESLint and React Hooks rules. |
+| `server/omni_processed.csv` | Processed hourly dataset used by Flask. |
+| `V2_And_V5/` | Earlier standalone HTML prototypes, superseded by the React components. |
+
+## D. Important numbers to memorise
+
+| Metric | Value |
+|---|---:|
+| Requested date span | 1995-01-01 to 2026-06-01 |
+| Actual CSV date span | 1995-01-01 to 2025-12-31 |
+| Raw temporal resolution | 1 minute |
+| Processed temporal resolution | 1 hour |
+| Approximate raw records | 16 million |
+| Processed records | 271,752 |
+| Raw columns | 47 |
+| Processed columns | 24 |
+| CSV file size | 92 MB |
+| API response fields | 11 |
+| Detected storm events | 676 |
+| Storm hours | 8,905 |
+| Storm-hour proportion | 3.3% |
+| Storm threshold | SYM-H below -50 nT |
+| Minimum storm duration | 3 consecutive hours |
+| Fast-stream speed threshold | 450 km/s |
+| CME magnetic-field threshold | 15 nT |
+| Severe storm threshold | Peak Dst at or below -200 nT |
+| Intense storm threshold | Peak Dst below -100 nT |
+| Daily aggregate records | Approximately 11,300 |
+| V4 event window | 72 hours |
+| V5 animation target | Approximately 60 fps |
+| V5 broadcast interval guard | 80 ms |
+| V5 animation delta cap | 0.12 seconds |
+| Frontend zoom maximum | 730 days |
+| Frontend zoom minimum | 2 days |
+
+## E. Six algorithms worth knowing on a whiteboard
+
+### 1. Storm detection
+
+Maintain three variables:
+
+`in_storm`, `start`, `consec`
+
+Scan each SYM-H observation.
+
+If value is below -50 nT, increment the run.
+
+If the value rises above the threshold or becomes missing, close the run.
+
+Save it only when its duration is at least three hours.
+
+Complexity: O(n).
+
+### 2. Consecutive run grouping
+
+For a Boolean Series:
+
+`run_id = (condition != condition.shift()).cumsum()`
+
+This assigns a new group identifier whenever the condition changes.
+
+It can then be combined with `groupby()`.
+
+### 3. Nearest data point by binary search
+
+`d3.bisector(d => d.t).center`
+
+This locates the nearest time point in a sorted array.
+
+Complexity: O(log n).
+
+### 4. Dynamic pressure
+
+\[
+P_{\text{dyn}}[\text{nPa}]
+=
+2.0\times10^{-6}
+n[\text{cm}^{-3}]
+v^2[\text{km/s}]
+\]
+
+Validation:
+
+- Correlation above 0.95.
+- Median ratio between 0.85 and 1.15.
+
+### 5. Percentile normalisation
+
+\[
+x_{\text{norm}} =
+\operatorname{clip}
+\left(
+\frac{x-Q_{0.01}}{Q_{0.99}-Q_{0.01}},
+0,1
+\right)
+\]
+
+This reduces sensitivity to extreme outliers.
+
+### 6. Daily aggregation
+
+- Mean for typical physical conditions.
+- Maximum for Kp and storm flag.
+- Minimum for Dst.
+- Mode for categorical solar-wind regime.
+
+The important point is that the aggregation function must match the meaning of the variable.
+
+## F. Three interview pitches
+
+### 30-second version
+
+It is a scientific visual analytics dashboard for space weather. The project processes approximately 30 years of NASA solar-wind observations, reducing around 16 million raw one-minute records into 271,752 hourly records. It automatically identifies 676 geomagnetic storm events and provides five linked visualisations using React, D3, Canvas, and a Flask backend. The main feature is that users can explore historical events through time-series charts, phase-space plots, heatmaps, storm comparisons, and an animated orbital simulator.
+
+### One-minute version
+
+The problem is that NASA's OMNI solar-wind data is public but difficult to explore directly. It comes in HTML responses, contains millions of minute-level observations, uses special fill values for missing data, and contains rare geomagnetic storms buried in decades of measurements.
+
+The project solves this through three layers. First, an offline Python pipeline downloads the measurements year by year, cleans the fill values, validates physical ranges, resamples the data to hourly resolution, calculates dynamic pressure, detects storms, and classifies solar-wind regimes.
+
+Second, a Flask API loads the processed dataset into a pandas DataFrame and serves date-range queries from memory.
+
+Third, a React and D3 dashboard displays five visualisations. They share a common hover cursor and selected date range, so an interaction in one panel can update the others.
+
+### Two-to-three-minute version
+
+Space-weather disturbances matter because they can affect satellites, GPS, radio communication, and power infrastructure. NASA provides the underlying measurements, but the raw OMNI dataset is not convenient for direct exploration: it contains HTML responses, one-minute records across decades, missing-value markers, and many scientific variables.
+
+The project therefore begins with an offline Python data pipeline. It downloads one year at a time because of NASA's request limit. It extracts the numerical content, replaces the fill values with NaN, applies physical range validation, and resamples the minute observations to hourly resolution. This reduces approximately 16 million records to 271,752.
+
+One important scientific issue was the dynamic-pressure calculation. The original formula considered only the proton contribution and produced a median ratio around 0.42 when compared with NASA's reference pressure. I used correlation to check the shape and median ratio to check the magnitude. This identified the missing helium correction, and the calculation was updated to the NASA OMNI convention.
+
+The pipeline then detects geomagnetic storms using SYM-H below -50 nT for at least three consecutive hours. It identifies 676 storm events in the supplied dataset and classifies solar-wind conditions into slow streams, fast streams, and CME ejecta.
+
+The Flask backend loads the finished data once into memory and exposes five read-only endpoints.
+
+On the frontend, React owns the shared state, while D3 handles chart drawing, scales, zooming, and pointer interactions. The five panels show time series, phase space, a heatmap, storm comparisons, and an animated orbital simulator.
+
+A key feature is linked interaction. Hovering over one chart updates the corresponding cursor in other panels, and selecting a date range causes the dashboard to reload that range.
+
+For performance, the dense heatmap and the 60-fps simulator use Canvas, while charts requiring per-element interaction use SVG. The simulator also uses a ref-based bridge to communicate with React without rerendering the entire animation on every frame.
+
+The main limitations are the absence of automated tests, missing server-side range limits, repeated storm-detection logic, and the use of Flask's development configuration. Those are the areas I would prioritise before production deployment.
+
+## G. The five strongest technical points to explain in an interview
+
+1. **Data cleaning order:** Fill values must be replaced before hourly resampling. Otherwise, a missing marker such as 9999.0 can corrupt the mean and create a false physical event.
+
+2. **Scientific validation:** The dynamic-pressure bug was identified using two independent metrics: correlation for curve shape and median ratio for magnitude. The old formula produced a ratio near 0.42 because it ignored the alpha-particle contribution.
+
+3. **Event detection:** Storms are identified using a single-pass state machine with a threshold and minimum duration. Missing observations break a consecutive run.
+
+4. **Linked-view architecture:** Shared state is lifted into App.jsx. Panels never communicate with each other directly; they communicate through parent state and props.
+
+5. **Rendering and animation performance:** SVG is used for manageable, interactive mark counts. Canvas is used for dense heatmaps and animation. V5 uses delta time, throttling, refs, and lifecycle cleanup to integrate a continuous animation with React.
+
+## H. The improvements I would prioritise
+
+1. Add automated tests for fill-value handling, pressure validation, storm detection, API contracts, and frontend interactions.
+2. Add server-side range validation and downsampling for long date ranges.
+3. Use AbortController in the main App.jsx fetch to prevent stale responses overwriting newer data.
+4. Load Parquet rather than CSV in Flask.
+5. Consolidate the duplicate storm-detection implementations.
+6. Precompute `/api/storms` rather than rebuilding its groups on every request.
+7. Restrict CORS, disable debug mode, and run behind a production WSGI server.
+8. Link V4 to the shared cursor state.
+9. Automate the pipeline-to-server file handoff.
+10. Drive V5's magnetosphere geometry from the calculated dynamic pressure using a physical magnetopause model.
+
+**My strongest recommendation:** Practise explaining the data journey first: NASA HTML response → numeric measurements → fill-value cleaning → hourly resampling → dynamic pressure → storm detection → Flask API → React state → five visualisations. Then practise the Pdyn bug and the two-ref V5 animation architecture. Those two explanations demonstrate scientific reasoning and genuine software-engineering depth.
